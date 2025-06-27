@@ -18,3 +18,12 @@
 
 - Finalized my project plan and proposal and sent the same to the main and secondary supervisors for review
 - Simon suggested I make the abstract more concise and make the project more approachable to readers without a background in neuroscience
+
+## June 20, 2025 : Present - Anirudh (AK, student) Antony (Main supervisor), Yassine (Y) 
+
+- Met with Antony in-person to discuss progress and upcoming ideas. I was also asked to discuss a minimum viable plan
+
+## June 25, 2025
+
+- Developed a working baseline MARL environment for simulating the multi-agent mother-children game
+- There are a few parameters to tune and experiment with in the reward loop
