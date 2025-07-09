@@ -9,10 +9,11 @@ from pettingzoo import AECEnv
 from pettingzoo.utils import wrappers
 
 # Setup reward params
-dop_choc = 10.0
-dop_exp = 1.0
-oxy_prox = 5.0
-oxy_pat = 3.0
+dop_choc = 100.0
+dop_exp = 20.0
+oxy_prox = 15.0
+oxy_pat = 50.0
+stay_pen = 50.0
 
 class AttachmentEnv(AECEnv):
     def __init__(self, grid_size = 5, max_steps = 50, pat_probability = 1.0, seed = 42):
@@ -21,7 +22,7 @@ class AttachmentEnv(AECEnv):
         self.grid_size = grid_size
         self.max_steps = max_steps
         self.pat_probability = pat_probability
-        self.random = np.random.RandomState(seed)
+        self.np_rand = np.random.RandomState(seed)
         
         # Define the agents
         self.agents = ["baby", "mother"]
@@ -61,38 +62,35 @@ class AttachmentEnv(AECEnv):
 
         # Track the rewards
         self.rewards = {agent: 0 for agent in self.agents}
-        
-        #Tracker for visited cells (for exploration)
-        self.visited = None
 
     # Define the reset function
     def reset(self, seed = None, options = None):
         if seed is not None:
-            self.random.seed(seed)
+            self.np_rand.seed(seed)
         else:
-            self.random.seed(42)
+            self.np_rand.seed(42)
 
         self.agents = self.possible_agents[:]
         self.steps = 0
 
         # Randomize the mother's position
-        self.mother_pos = (self.random.randint(0, self.grid_size), self.random.randint(0, self.grid_size))
+        self.mother_pos = (self.np_rand.randint(0, self.grid_size), self.np_rand.randint(0, self.grid_size))
 
         # Randomize the baby's position (!= mother's position)
         baby_x, baby_y = self.mother_pos
         while (baby_x, baby_y) == self.mother_pos: 
-           baby_x = self.random.randint(0, self.grid_size)
-           baby_y = self.random.randint(0, self.grid_size)
+           baby_x = self.np_rand.randint(0, self.grid_size)
+           baby_y = self.np_rand.randint(0, self.grid_size)
         self.baby_pos = (baby_x, baby_y)
 
         # Randomize the chocolate's location
         choc_x, choc_y = self.mother_pos
         while (choc_x, choc_y) == self.mother_pos or (choc_x, choc_y) == self.baby_pos:
-           choc_x = self.random.randint(0, self.grid_size)
-           choc_y = self.random.randint(0, self.grid_size)
+           choc_x = self.np_rand.randint(0, self.grid_size)
+           choc_y = self.np_rand.randint(0, self.grid_size)
         self.choc_pos = (choc_x, choc_y)
 
-        self.visted = {self.baby_pos}
+        self.visited = {self.baby_pos}
         # Reset rewards, terminations, truncations, infos
         self.rewards = {agent: 0.0 for agent in self.agents}
         self.terminations = {agent: False for agent in self.agents}
@@ -104,9 +102,15 @@ class AttachmentEnv(AECEnv):
         obs = self._get_obs()
         return obs
     
+    def action_space(self, agent):
+        return super().action_space(agent)
+    
     def _get_obs(self):
         baby_x, baby_y = self.baby_pos
-        choc_x, choc_y = self.choc_pos
+        if self.choc_pos is None:
+            choc_x, choc_y = -1, -1
+        else:
+            choc_x, choc_y = self.choc_pos
         mother_x, mother_y = self.mother_pos
         obs = np.array([baby_x, baby_y, choc_x, choc_y, mother_x, mother_y], dtype = np.int32)
         return {"baby": obs,
@@ -136,26 +140,32 @@ class AttachmentEnv(AECEnv):
         # Note that since this is an array, x (row) direction is vertical
         if action == 0: # up
             bx = max(0, bx - 1)
-        elif action == 1:
-            bx = min(bx + 1, self.grid_size)
-        elif action == 2: # down
+            if bx== 0:
+                self.rewards["baby"] -=50
+        elif action == 1: # down
+            bx = min(bx + 1, self.grid_size-1)
+            if bx== self.grid_size -1:
+                self.rewards["baby"] -=50
+        elif action == 2: # left
             by = max(0, by - 1)
+            if by== 0:
+                self.rewards["baby"] -=50
         elif action == 3: # right
             by = min(self.grid_size - 1, by + 1)
+            if by == self.grid_size -1:
+                self.rewards["baby"] -=50
         elif action == 4: # stay
-            pass  # no change
+            self.rewards["baby"] -= stay_pen  # penalize for staying in a place
         elif action == 5: # eat chocolate
-            if self.baby_pos == self.choc_pos:
+            if self.choc_pos == None or self.baby_pos != self.choc_pos:
+                self.rewards["baby"] -= 0.05*dop_choc
+                return            
+            elif self.baby_pos == self.choc_pos:
                 # Reward with dopamine
                 self.rewards["baby"] += dop_choc
-
-                # Respawn chocolate at a new random location to allow repeated reward
-                cx, cy = self.random.randint(0, self.grid_size), self.random.randint(0, self.grid_size)
-                # Ensure new chocolate is not at mother's position or baby's current position
-                # (Since baby hasn't moved yet this turn, using current baby_pos is fine)
-                while (cx, cy) == self.mother_pos or (cx, cy) == self.baby_pos:
-                    cx, cy = self.random.randint(0, self.grid_size), self.random.randint(0, self.grid_size)
-                self.choc_pos = (cx, cy)
+                print(self.baby_pos, self.choc_pos,"\n")
+                self.choc_pos = None
+                print("Choci is the best!")
 
         new_baby_pos = (bx, by)
         self.baby_pos = new_baby_pos  # Update the baby's position
@@ -164,7 +174,7 @@ class AttachmentEnv(AECEnv):
         # reward exploration
         if new_baby_pos not in self.visited:
             self.rewards["baby"] += dop_exp
-            self.visted.add(new_baby_pos)
+            self.visited.add(new_baby_pos)
     
     def _step_mother(self, action):
         if action == 1: # pat
@@ -173,18 +183,17 @@ class AttachmentEnv(AECEnv):
 
             # We check for proximity assuming Manhattan_distance < 1 means proximal
             if abs(bx-mx) <= 1 and abs(by-my) <= 1:
-                # Note : the mother's pat action is defined as one  granting reward
+                # Note : the mother's pat action is defined as one  granting reward, rather that interacting with the env
                 self.rewards["baby"] += oxy_prox
-                if self.random.randint(0,1) < self.pat_probability:
+                if self.np_rand.randint(0,1) < self.pat_probability:
+                    print("Mom Pats!")
                     self.rewards["baby"] += oxy_pat
+        elif action == 0:
+            return # do nothing
 
     def observe(self, agent):
         return self._get_obs()[agent]
-
-
-
-
-
-
-
-       
+    
+    def observation_space(self, agent):
+        return self.observation_spaces[agent]
+    
