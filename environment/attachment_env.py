@@ -9,11 +9,16 @@ from pettingzoo import AECEnv
 from pettingzoo.utils import wrappers
 
 # Setup reward params
-dop_choc = 100.0
-dop_exp = 20.0
-oxy_prox = 15.0
-oxy_pat = 50.0
+dop_choc = 1000.0
+dop_exp = 1.0
+oxy_prox = 50.0
+oxy_pat = 100.0
 stay_pen = 50.0
+
+def dist(pos_1, pos_2):
+    x1, y1 = pos_1
+    x2, y2 = pos_2
+    return np.sqrt((x1-x2)**2 + (y2-y1)**2)
 
 class AttachmentEnv(AECEnv):
     def __init__(self, grid_size = 5, max_steps = 50, pat_probability = 1.0, seed = 42):
@@ -137,23 +142,26 @@ class AttachmentEnv(AECEnv):
     def _step_baby(self, action):
         bx, by = self.baby_pos
 
+
         # Note that since this is an array, x (row) direction is vertical
         if action == 0: # up
+            if bx == 0:
+                print("tried an illegal move")
+                self.rewards["baby"] -=50
             bx = max(0, bx - 1)
-            if bx== 0:
-                self.rewards["baby"] -=50
         elif action == 1: # down
-            bx = min(bx + 1, self.grid_size-1)
             if bx== self.grid_size -1:
+                print("tried an illegal move")
                 self.rewards["baby"] -=50
+            bx = min(bx + 1, self.grid_size-1)
         elif action == 2: # left
-            by = max(0, by - 1)
             if by== 0:
                 self.rewards["baby"] -=50
+            by = max(0, by - 1)
         elif action == 3: # right
-            by = min(self.grid_size - 1, by + 1)
             if by == self.grid_size -1:
                 self.rewards["baby"] -=50
+            by = min(self.grid_size - 1, by + 1)
         elif action == 4: # stay
             self.rewards["baby"] -= stay_pen  # penalize for staying in a place
         elif action == 5: # eat chocolate
@@ -167,8 +175,22 @@ class AttachmentEnv(AECEnv):
                 self.choc_pos = None
                 print("Choci is the best!")
 
+        # Reward now for going closer to the choci
+        
         new_baby_pos = (bx, by)
+        old_dist_to_mom = dist(self.baby_pos, self.mother_pos)
+        new_distance_to_mom = dist(new_baby_pos, self.mother_pos)
+        if self.choc_pos is not None:
+            old_dist_to_choc = dist(self.baby_pos, self.choc_pos)
+            new_dist_to_choc = dist(new_baby_pos, self.choc_pos)
+            if new_dist_to_choc < old_dist_to_choc:
+                self.rewards["baby"] +=50
+
+        if new_distance_to_mom < old_dist_to_mom:
+                self.rewards["baby"] +=50
+
         self.baby_pos = new_baby_pos  # Update the baby's position
+
 
         # If the new position was not explored before,
         # reward exploration

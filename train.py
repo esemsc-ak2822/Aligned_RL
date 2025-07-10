@@ -4,12 +4,12 @@ from environment.attachment_env import AttachmentEnv
 from agents.dqn_agent import DQNAgent
 
 # Hyperparameters
-num_episodes = 1000
+num_episodes = 2000
 target_update_freq = num_episodes//5
-device = "cuda" 
+device = "cpu" 
 
 # Environment params
-grid_size = 15
+grid_size = 30
 max_steps = 60
 pat_probability = 1.0
 
@@ -17,7 +17,7 @@ pat_probability = 1.0
 env = AttachmentEnv(grid_size=grid_size, max_steps = max_steps, pat_probability = pat_probability)
 state_dim = 6
 action_dim = env.action_spaces["baby"].n
-agent = DQNAgent(state_dim, grid_size, action_dim, lr=1e-3, gamma=0.99, buffer_capacity=10000, batch_size=64, device=device)
+agent = DQNAgent(state_dim, grid_size, action_dim, lr=1e-3, gamma=0.85, buffer_capacity=15000, batch_size=64, device=device)
 
 # Training loop
 episode_rewards = []  # track total reward per episode for analysis
@@ -60,7 +60,7 @@ for episode in range(1, num_episodes+1):
         state = next_state
         # Train DQN agent on a batch from memory
         loss = agent.update()
-        if np.random.rand() < 1e-2:  # small chance or use a counter
+        if np.random.rand() < 0.1:  # small chance or use a counter
             agent.target_update()
 
     # End of episode, update target network periodically

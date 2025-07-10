@@ -12,19 +12,19 @@ from agents.dqn_agent import QNetwork, DQNAgent
 
 def main():
     # 1. Parameters (match those you used in training)
-    grid_size       = 15
+    grid_size       = 30
     max_steps       = 60
     pat_probability = 1
     model_path      = "dqn_baby_model.pt"
     gif_path        = "grid_world.gif"
-    device          = "cuda"   # or "cuda" if you have a GPU
+    device          = "cpu"   # or "cuda" if you have a GPU
     
     # 2. Initialize env & load model
     env = AttachmentEnv(
         grid_size=grid_size,
         max_steps=max_steps,
         pat_probability=pat_probability,
-        seed = 1
+        seed = 18
     )
     state_dim  = 6
     action_dim = env.action_space("baby").n
@@ -35,11 +35,11 @@ def main():
     agent.q_network.eval()
     agent.target_network.eval()
     # Purely greedy for visualization
-    agent.epsilon = 0.0
+    agent.epsilon = 0
     
     # 3. Roll out one episode (greedy policy, ε=0)
     positions = []
-    obs = env.reset(seed=1)
+    obs = env.reset(seed=18)
     state = obs["baby"]
     done = False
     
@@ -59,7 +59,10 @@ def main():
         bx, by = env.baby_pos
         print(f"→ New baby_pos = ({bx},{by})\n")
         mx, my = env.mother_pos
-        cx, cy = env.choc_pos
+        if env.choc_pos is None:
+            cx, cy = -1, -1
+        else:
+            cx, cy = env.choc_pos
         positions.append((bx, by, mx, my, cx, cy))
         
         done = env.terminations["baby"] or env.truncations["baby"]
@@ -72,7 +75,8 @@ def main():
         grid = np.ones((grid_size, grid_size, 3), dtype=np.uint8) * 255
         grid[bx, by] = [0,   0,   255]  # baby = blue
         grid[mx, my] = [255, 0,     0]  # mother = red
-        grid[cx, cy] = [0,   255,   0]  # chocolate = green
+        if 0 <= cx < grid_size and 0 <= cy < grid_size:
+            grid[cx, cy] = [0, 255, 0]  # chocolate = green when it exists
         
         plt.figure(figsize=(4,4), dpi=80)
         plt.imshow(grid)
