@@ -12,19 +12,20 @@ from agents.dqn_agent import QNetwork, DQNAgent
 
 def main():
     # 1. Parameters (match those you used in training)
-    grid_size       = 30
-    max_steps       = 60
+    grid_size       = 12
+    max_steps       = 70
     pat_probability = 1
     model_path      = "dqn_baby_model.pt"
     gif_path        = "grid_world.gif"
     device          = "cpu"   # or "cuda" if you have a GPU
+    sim_seed        = 290
     
     # 2. Initialize env & load model
     env = AttachmentEnv(
         grid_size=grid_size,
         max_steps=max_steps,
         pat_probability=pat_probability,
-        seed = 18
+        seed = sim_seed
     )
     state_dim  = 6
     action_dim = env.action_space("baby").n
@@ -39,7 +40,7 @@ def main():
     
     # 3. Roll out one episode (greedy policy, ε=0)
     positions = []
-    obs = env.reset(seed=18)
+    obs = env.reset(seed = sim_seed)
     state = obs["baby"]
     done = False
     

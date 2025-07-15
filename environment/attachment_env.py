@@ -9,11 +9,11 @@ from pettingzoo import AECEnv
 from pettingzoo.utils import wrappers
 
 # Setup reward params
-dop_choc = 1000.0
-dop_exp = 1.0
-oxy_prox = 50.0
-oxy_pat = 100.0
-stay_pen = 50.0
+dop_choc = 20.0
+dop_exp = 3.0
+oxy_prox = 1
+oxy_pat = 1
+stay_pen = 5.0
 
 def dist(pos_1, pos_2):
     x1, y1 = pos_1
@@ -172,7 +172,11 @@ class AttachmentEnv(AECEnv):
                 # Reward with dopamine
                 self.rewards["baby"] += dop_choc
                 print(self.baby_pos, self.choc_pos,"\n")
-                self.choc_pos = None
+                self.choc_pos = self.mother_pos
+                while(self.choc_pos == self.mother_pos or self.choc_pos == self.baby_pos):
+                    choc_x = self.np_rand.randint(0, self.grid_size)
+                    choc_y = self.np_rand.randint(0, self.grid_size)
+                    self.choc_pos = (choc_x, choc_y)
                 print("Choci is the best!")
 
         # Reward now for going closer to the choci
@@ -184,10 +188,9 @@ class AttachmentEnv(AECEnv):
             old_dist_to_choc = dist(self.baby_pos, self.choc_pos)
             new_dist_to_choc = dist(new_baby_pos, self.choc_pos)
             if new_dist_to_choc < old_dist_to_choc:
-                self.rewards["baby"] +=50
-
-        if new_distance_to_mom < old_dist_to_mom:
-                self.rewards["baby"] +=50
+                self.rewards["baby"] += 5/(1 + new_dist_to_choc)
+            else:
+                self.rewards["baby"] -= (new_dist_to_choc)/np.sqrt(2)
 
         self.baby_pos = new_baby_pos  # Update the baby's position
 
