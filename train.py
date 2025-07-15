@@ -4,24 +4,26 @@ from environment.attachment_env import AttachmentEnv
 from agents.dqn_agent import DQNAgent
 
 # Hyperparameters
-num_episodes = 1000
+num_episodes = 10000
 target_update_freq = num_episodes//5
-device = "cuda" 
+device = "cpu" 
 
 # Environment params
-grid_size = 15
-max_steps = 60
+grid_size = 12
+max_steps = 70
 pat_probability = 1.0
 
 # Initialize environment and agent(s)
 env = AttachmentEnv(grid_size=grid_size, max_steps = max_steps, pat_probability = pat_probability)
 state_dim = 6
 action_dim = env.action_spaces["baby"].n
-agent = DQNAgent(state_dim, grid_size, action_dim, lr=1e-3, gamma=0.99, buffer_capacity=10000, batch_size=64, device=device)
+agent = DQNAgent(state_dim, grid_size, action_dim, lr=1e-3, gamma=0.9, buffer_capacity=10000, batch_size=64, device=device)
+episode = 1
+tol = 1000
 
 # Training loop
 episode_rewards = []  # track total reward per episode for analysis
-for episode in range(1, num_episodes+1):
+while episode < num_episodes + 1 or np.abs(tol)<1e-5:
     # Reset environment and get initial state
     obs = env.reset(seed=episode)  # use episode as seed for reproducibility
     # Since this is AEC, PettingZoo returns a dict of obs for all agents.
@@ -49,6 +51,7 @@ for episode in range(1, num_episodes+1):
         obs_after_mother = env.step(1)
         # Collect reward and next state for baby
         reward = env.rewards["baby"]
+        env.rewards["baby"] = 0
         total_reward += reward
         # Check if episode done (if either truncation or termination for baby)
         done = env.terminations["baby"] or env.truncations["baby"]
@@ -60,7 +63,7 @@ for episode in range(1, num_episodes+1):
         state = next_state
         # Train DQN agent on a batch from memory
         loss = agent.update()
-        if np.random.rand() < 1e-2:  # small chance or use a counter
+        if np.random.rand() < 0.1:  # small chance or use a counter
             agent.target_update()
 
     # End of episode, update target network periodically
@@ -71,6 +74,9 @@ for episode in range(1, num_episodes+1):
     if episode % 50 == 0:
         avg_reward = np.mean(episode_rewards[-50:])
         print(f"Episode {episode}, Avg Reward (last 50): {avg_reward:.2f}, Epsilon: {agent.epsilon:.2f}")
+
+    tol = np.mean(episode_rewards[-1:]) - np.mean(episode_rewards[-2:])
+    episode += 1 
 
 # After training, save the trained model
 torch.save(agent.q_network.state_dict(), "dqn_baby_model.pt")

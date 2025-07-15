@@ -91,8 +91,8 @@ class DQNAgent:
 
         # Control Exploration with epsilon-greedy
         self.epsilon = 1.0
-        self.epsilon_min = 0.3
-        self.epsilon_decay = 0.9995
+        self.epsilon_min = 0.01
+        self.epsilon_decay = 0.9998
 
     def select_action(self, state):
         """
