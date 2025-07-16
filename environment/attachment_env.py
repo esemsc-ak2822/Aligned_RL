@@ -172,11 +172,7 @@ class AttachmentEnv(AECEnv):
                 # Reward with dopamine
                 self.rewards["baby"] += dop_choc
                 print(self.baby_pos, self.choc_pos,"\n")
-                self.choc_pos = self.mother_pos
-                while(self.choc_pos == self.mother_pos or self.choc_pos == self.baby_pos):
-                    choc_x = self.np_rand.randint(0, self.grid_size)
-                    choc_y = self.np_rand.randint(0, self.grid_size)
-                    self.choc_pos = (choc_x, choc_y)
+                self.choc_pos = None
                 print("Choci is the best!")
 
         # Reward now for going closer to the choci
@@ -193,6 +189,12 @@ class AttachmentEnv(AECEnv):
                 self.rewards["baby"] -= (new_dist_to_choc)/np.sqrt(2)
 
         self.baby_pos = new_baby_pos  # Update the baby's position
+
+        if new_distance_to_mom < old_dist_to_mom:
+            if self.choc_pos is None:
+                self.rewards["baby"] += 5/(1 + new_distance_to_mom)
+            else:
+                self.rewards["baby"] += 2/(1 + new_distance_to_mom)
 
 
         # If the new position was not explored before,

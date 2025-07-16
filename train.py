@@ -4,20 +4,28 @@ from environment.attachment_env import AttachmentEnv
 from agents.dqn_agent import DQNAgent
 
 # Hyperparameters
-num_episodes = 10000
+num_episodes = 20000
 target_update_freq = num_episodes//5
 device = "cpu" 
 
 # Environment params
-grid_size = 12
-max_steps = 70
+grid_size = 20
+max_steps = 100
 pat_probability = 1.0
 
 # Initialize environment and agent(s)
 env = AttachmentEnv(grid_size=grid_size, max_steps = max_steps, pat_probability = pat_probability)
 state_dim = 6
 action_dim = env.action_spaces["baby"].n
-agent = DQNAgent(state_dim, grid_size, action_dim, lr=1e-3, gamma=0.9, buffer_capacity=10000, batch_size=64, device=device)
+agent = DQNAgent(state_dim = state_dim,
+                 grid_size = grid_size,
+                 action_dim = action_dim,
+                 lr=1e-3, gamma=0.9, buffer_capacity=15000, batch_size=64, device=device, dueling= True,
+                 epsilon=1,
+                 epsilon_min=0.01,
+                 epsilon_decay=0.9998)
+print("Q-network output shape:",
+      agent.q_network(torch.zeros(1, state_dim)).shape)
 episode = 1
 tol = 1000
 

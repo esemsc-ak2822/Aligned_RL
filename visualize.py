@@ -12,13 +12,13 @@ from agents.dqn_agent import QNetwork, DQNAgent
 
 def main():
     # 1. Parameters (match those you used in training)
-    grid_size       = 12
-    max_steps       = 70
+    grid_size       = 20
+    max_steps       = 100
     pat_probability = 1
     model_path      = "dqn_baby_model.pt"
     gif_path        = "grid_world.gif"
     device          = "cpu"   # or "cuda" if you have a GPU
-    sim_seed        = 290
+    sim_seed        = 2
     
     # 2. Initialize env & load model
     env = AttachmentEnv(
@@ -29,7 +29,7 @@ def main():
     )
     state_dim  = 6
     action_dim = env.action_space("baby").n
-    agent = DQNAgent(state_dim, grid_size, action_dim, lr=1e-3, gamma=0.99, buffer_capacity=10000, batch_size=64, device=device)
+    agent = DQNAgent(state_dim, grid_size, action_dim, lr=1e-3, gamma=0.99, buffer_capacity=10000, batch_size=64, device=device, dueling=True)
     # Load your trained weights into the agent’s online network
     agent.q_network.load_state_dict(torch.load(model_path, map_location=device))
     agent.target_network.load_state_dict(agent.q_network.state_dict())
