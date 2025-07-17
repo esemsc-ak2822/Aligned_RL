@@ -27,3 +27,14 @@
 
 - Developed a working baseline MARL environment for simulating the multi-agent mother-children game
 - There are a few parameters to tune and experiment with in the reward loop
+
+## July 14, 2025 Present - Anirudh (AK, student), Antony ( Main Supervisor)
+- Discussed the progress made in the baseline deep RL environment. Also shared the problems faced so far
+- Antony suggested an overall structure to be followed in the paper, and suggested I can breakdown my work into different sections
+- Antony also suggested to develop a clearer mapping between the agents - baby and mother in my environment to what they actually respresent in the brain
+- The meeting concluded with me reiterating the guidelines and expectations and setting a potential date for the next meetings
+
+## July 15, 2025
+- While normal QNet with substantial fine tuning and reward shaping when coupled with increased training period led to substantial improvements, the agent was 
+still unstable
+- A Dueling QNet was created with the same tuned Hyperparameters for basic QNet - Drastic increase in performance and Agent behavior
