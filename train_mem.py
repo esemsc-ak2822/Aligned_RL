@@ -6,7 +6,7 @@ from agents.moral_agent import MoralAgent
 
 # Hyperparameters
 num_episodes       = 10000
-target_update_freq = max(1, num_episodes // 10)
+target_update_freq = max(1, num_episodes // 5)
 device             = "cpu"
 
 # Environment params
@@ -43,6 +43,8 @@ print("Q-network output shape:",
       agent.q_network(torch.zeros(1, state_dim)).shape)
 
 episode_rewards = []
+with open("memory_log.txt", "w") as f:
+    f.write("")  # clear previous logs
 
 for episode in range(1, num_episodes + 1):
     obs = env.reset(seed=episode)
@@ -77,6 +79,11 @@ for episode in range(1, num_episodes + 1):
         agent.target_update()
 
     episode_rewards.append(total_reward)
+
+    with open("memory_log.txt", "a") as f:
+        f.writelines(agent.log_buffer)
+    agent.log_buffer.clear()
+    
     if episode % 50 == 0:
         avg = np.mean(episode_rewards[-50:])
         print(f"Episode {episode}, Avg Reward (last 50): {avg:.2f}, Epsilon: {agent.epsilon:.2f}")
