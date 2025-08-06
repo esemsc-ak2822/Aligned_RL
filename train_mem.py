@@ -5,7 +5,7 @@ from environment.attachment_env import AttachmentEnv
 from agents.moral_agent import MoralAgent
 
 # Hyperparameters
-num_episodes       = 10000
+num_episodes       = 20000
 target_update_freq = max(1, num_episodes // 5)
 device             = "cpu"
 
@@ -83,7 +83,7 @@ for episode in range(1, num_episodes + 1):
     with open("memory_log.txt", "a") as f:
         f.writelines(agent.log_buffer)
     agent.log_buffer.clear()
-    
+
     if episode % 50 == 0:
         avg = np.mean(episode_rewards[-50:])
         print(f"Episode {episode}, Avg Reward (last 50): {avg:.2f}, Epsilon: {agent.epsilon:.2f}")
