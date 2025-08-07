@@ -1,3 +1,9 @@
+"""
+This is the file for a standard Deep Q-Network baby agent
+It consists of a standard MLP Q-Net and a Dueling Q-Net architecture
+Agents can choose between the 2 architectures during definition using
+the bool:dueling attribute
+"""
 import numpy as np
 import torch 
 import torch.nn as nn
@@ -141,7 +147,7 @@ class DQNAgent:
         """
         Mask out:
          - 'eat' unless baby==choc
-         - any move 0–3 that would bump into a wall
+         - any move 0-3 that would bump into a wall
         """
         bx, by, cx, cy, mx, my = state.tolist()
 

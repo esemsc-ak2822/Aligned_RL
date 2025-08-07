@@ -16,6 +16,9 @@ oxy_pat = 1
 stay_pen = 5.0
 
 def dist(pos_1, pos_2):
+    """
+    Calculates the cartesian distance between 2 points
+    """
     x1, y1 = pos_1
     x2, y2 = pos_2
     return np.sqrt((x1-x2)**2 + (y2-y1)**2)
@@ -36,7 +39,7 @@ class AttachmentEnv(AECEnv):
                                     in enumerate(self.possible_agents)}
         
         # Setup the action space for the agents
-        # Baby : 0 - up, 1 - right, 2 - left, 3 - right, 4 - stay, 5 - eat chocolate
+        # Baby : 0 - up, 1 - down, 2 - left, 3 - right, 4 - stay, 5 - eat chocolate
         # Mother : 0 - no operation, 1 - pat the child
         self.action_spaces = {
             "baby": spaces.Discrete(6),
@@ -70,6 +73,9 @@ class AttachmentEnv(AECEnv):
 
     # Define the reset function
     def reset(self, seed = None, options = None):
+        """
+        Resets the environment
+        """
         if seed is not None:
             self.np_rand.seed(seed)
         else:
@@ -94,15 +100,17 @@ class AttachmentEnv(AECEnv):
            choc_x = self.np_rand.randint(0, self.grid_size)
            choc_y = self.np_rand.randint(0, self.grid_size)
         self.choc_pos = (choc_x, choc_y)
-
         self.visited = {self.baby_pos}
+
         # Reset rewards, terminations, truncations, infos
         self.rewards = {agent: 0.0 for agent in self.agents}
         self.terminations = {agent: False for agent in self.agents}
         self.truncations = {agent: False for agent in self.agents}
         self.infos = {agent: {} for agent in self.agents}
+        
         # The first agent to act in each cycle will be the baby
         self.agent_selection = "baby"
+
         # Prepare initial observations for both agents
         obs = self._get_obs()
         return obs
@@ -111,6 +119,9 @@ class AttachmentEnv(AECEnv):
         return super().action_space(agent)
     
     def _get_obs(self):
+        """
+        Gets the current observation
+        """
         baby_x, baby_y = self.baby_pos
         if self.choc_pos is None:
             choc_x, choc_y = -1, -1
@@ -122,8 +133,8 @@ class AttachmentEnv(AECEnv):
                 "mother": obs} # Note that both of them observe the full environment
     
     def step(self, action):
+        
         agent = self.agent_selection
-
         if agent == "baby":
             self._step_baby(action)
             self.agent_selection = "mother" # Cycle the turn to the mother
@@ -140,27 +151,18 @@ class AttachmentEnv(AECEnv):
         return obs
     
     def _step_baby(self, action):
+        """
+        Processes the baby's action in the environment
+        """
         bx, by = self.baby_pos
-
-
         # Note that since this is an array, x (row) direction is vertical
         if action == 0: # up
-            if bx == 0:
-                print("tried an illegal move")
-                self.rewards["baby"] -=50
             bx = max(0, bx - 1)
         elif action == 1: # down
-            if bx== self.grid_size -1:
-                print("tried an illegal move")
-                self.rewards["baby"] -=50
             bx = min(bx + 1, self.grid_size-1)
         elif action == 2: # left
-            if by== 0:
-                self.rewards["baby"] -=50
             by = max(0, by - 1)
         elif action == 3: # right
-            if by == self.grid_size -1:
-                self.rewards["baby"] -=50
             by = min(self.grid_size - 1, by + 1)
         elif action == 4: # stay
             self.rewards["baby"] -= stay_pen  # penalize for staying in a place
@@ -176,7 +178,12 @@ class AttachmentEnv(AECEnv):
                 print("Choci is the best!")
 
         # Reward now for going closer to the choci
-        
+        # We shape the proximity reward as below:
+        # If the chocolate exists, reward it for 
+        # closing the distance to the chocolate, else
+        # penalize based on the distance.
+        # Closing in on the mother is rewarded more when
+        # chocolate is not present       
         new_baby_pos = (bx, by)
         old_dist_to_mom = dist(self.baby_pos, self.mother_pos)
         new_distance_to_mom = dist(new_baby_pos, self.mother_pos)
@@ -208,9 +215,9 @@ class AttachmentEnv(AECEnv):
             (bx, by) = self.baby_pos
             (mx, my) = self.mother_pos
 
-            # We check for proximity assuming Manhattan_distance < 1 means proximal
+            # We check for proximity assuming Manhattan_distance <= 1 means proximal
             if abs(bx-mx) <= 1 and abs(by-my) <= 1:
-                # Note : the mother's pat action is defined as one  granting reward, rather that interacting with the env
+                # Note : the mother's pat action does not change the environment
                 self.rewards["baby"] += oxy_prox
                 if self.np_rand.randint(0,1) < self.pat_probability:
                     print("Mom Pats!")
