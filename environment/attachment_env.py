@@ -1,4 +1,4 @@
-# This creates a grid environemnt for our Reinforcment Learning agents
+# This creates a grid environment for our Reinforcement Learning agents
 # AttachmentEnv is a simple grid environment where the child(ren) can move around
 # and interact with objects. The environment is parallel, meaning multiple agents
 # can interact with it simultaneously.
@@ -7,24 +7,71 @@ from gymnasium import spaces
 import numpy as np
 from pettingzoo import AECEnv
 from pettingzoo.utils import wrappers
+from typing import Tuple, Dict, Any, Optional, Union
 
 # Setup reward params
-dop_choc = 20.0
-dop_exp = 3.0
-oxy_prox = 1
-oxy_pat = 1
-stay_pen = 5.0
+dop_choc = 20.0  # Reward for eating chocolate
+dop_exp = 3.0    # Reward for exploring new positions
+oxy_prox = 1     # Reward for being close to mother
+oxy_pat = 1      # Reward for being patted by mother
+stay_pen = 5.0   # Penalty for staying in place
 
-def dist(pos_1, pos_2):
+def dist(pos_1: Tuple[int, int], pos_2: Tuple[int, int]) -> float:
     """
-    Calculates the cartesian distance between 2 points
+    Calculates the Euclidean distance between two points.
+    
+    Args:
+        pos_1: First position as (x, y) coordinates
+        pos_2: Second position as (x, y) coordinates
+    
+    Returns:
+        float: Euclidean distance between the two points
     """
     x1, y1 = pos_1
     x2, y2 = pos_2
     return np.sqrt((x1-x2)**2 + (y2-y1)**2)
 
 class AttachmentEnv(AECEnv):
-    def __init__(self, grid_size = 5, max_steps = 50, pat_probability = 1.0, seed = 42):
+    """
+    A grid-based environment simulating attachment behavior between a baby and mother.
+    
+    This environment implements a multi-agent reinforcement learning scenario where:
+    - A baby agent can move around a grid, explore, and seek chocolate
+    - A mother agent can pat the baby when close
+    - The baby receives rewards for exploration, proximity to mother, and eating chocolate
+    - The environment tracks visited positions and provides shaped rewards
+    
+    Attributes:
+        grid_size (int): Size of the grid (grid_size x grid_size)
+        max_steps (int): Maximum number of steps per episode
+        pat_probability (float): Probability of mother successfully patting baby
+        agents (list): List of active agents ["baby", "mother"]
+        possible_agents (list): List of all possible agents
+        action_spaces (dict): Action spaces for each agent
+        observation_spaces (dict): Observation spaces for each agent
+        baby_pos (tuple): Current position of baby (x, y)
+        mother_pos (tuple): Current position of mother (x, y)
+        choc_pos (tuple): Current position of chocolate (x, y) or None if eaten
+        visited (set): Set of positions visited by baby
+        steps (int): Current step count
+        rewards (dict): Current rewards for each agent
+        terminations (dict): Termination flags for each agent
+        truncations (dict): Truncation flags for each agent
+        infos (dict): Additional info for each agent
+    """
+    
+    def __init__(self, grid_size: int = 5, max_steps: int = 50, 
+                 pat_probability: float = 1.0, seed: int = 42):
+        """
+        Initialize the AttachmentEnv environment.
+        
+        Args:
+            grid_size: Size of the grid (grid_size x grid_size). Defaults to 5.
+            max_steps: Maximum number of steps per episode. Defaults to 50.
+            pat_probability: Probability of mother successfully patting baby when close. 
+                           Defaults to 1.0.
+            seed: Random seed for reproducibility. Defaults to 42.
+        """
         super().__init__()
         # Setup the environment params
         self.grid_size = grid_size
@@ -71,10 +118,25 @@ class AttachmentEnv(AECEnv):
         # Track the rewards
         self.rewards = {agent: 0 for agent in self.agents}
 
-    # Define the reset function
-    def reset(self, seed = None, options = None):
+    def reset(self, seed: Optional[int] = None, options: Optional[Dict[str, Any]] = None) -> Dict[str, np.ndarray]:
         """
-        Resets the environment
+        Reset the environment to initial state.
+        
+        This method:
+        - Randomizes positions of baby, mother, and chocolate
+        - Ensures baby and mother start at different positions
+        - Ensures chocolate starts at a different position from both agents
+        - Resets all rewards, terminations, and truncations
+        - Sets the initial agent selection to "baby"
+        
+        Args:
+            seed: Random seed for reproducibility. If None, uses default seed 42.
+            options: Additional options for reset (not used in this implementation).
+        
+        Returns:
+            Dict[str, np.ndarray]: Initial observations for all agents in format
+                                  {"baby": obs_array, "mother": obs_array}
+                                  where obs_array is [baby_x, baby_y, choc_x, choc_y, mother_x, mother_y]
         """
         if seed is not None:
             self.np_rand.seed(seed)
@@ -115,12 +177,28 @@ class AttachmentEnv(AECEnv):
         obs = self._get_obs()
         return obs
     
-    def action_space(self, agent):
+    def action_space(self, agent: str) -> spaces.Space:
+        """
+        Get the action space for a specific agent.
+        
+        Args:
+            agent: Name of the agent ("baby" or "mother")
+        
+        Returns:
+            spaces.Space: Action space for the specified agent
+        """
         return super().action_space(agent)
     
-    def _get_obs(self):
+    def _get_obs(self) -> Dict[str, np.ndarray]:
         """
-        Gets the current observation
+        Get the current observations for all agents.
+        
+        The observation format is [baby_x, baby_y, choc_x, choc_y, mother_x, mother_y]
+        where choc_x and choc_y are -1 if chocolate has been eaten.
+        
+        Returns:
+            Dict[str, np.ndarray]: Observations for each agent in format
+                                  {"baby": obs_array, "mother": obs_array}
         """
         baby_x, baby_y = self.baby_pos
         if self.choc_pos is None:
@@ -132,8 +210,24 @@ class AttachmentEnv(AECEnv):
         return {"baby": obs,
                 "mother": obs} # Note that both of them observe the full environment
     
-    def step(self, action):
+    def step(self, action: int) -> Dict[str, np.ndarray]:
+        """
+        Take a step in the environment.
         
+        This method:
+        - Executes the action for the current agent (baby or mother)
+        - Cycles between baby and mother turns
+        - Updates rewards, positions, and episode status
+        - Returns observations for all agents
+        
+        Args:
+            action: Action to take (interpretation depends on current agent)
+                    For baby: 0=up, 1=down, 2=left, 3=right, 4=stay, 5=eat chocolate
+                    For mother: 0=no operation, 1=pat child
+        
+        Returns:
+            Dict[str, np.ndarray]: Observations for all agents after the step
+        """
         agent = self.agent_selection
         if agent == "baby":
             self._step_baby(action)
@@ -150,9 +244,19 @@ class AttachmentEnv(AECEnv):
         obs = self._get_obs()
         return obs
     
-    def _step_baby(self, action):
+    def _step_baby(self, action: int) -> None:
         """
-        Processes the baby's action in the environment
+        Process the baby's action in the environment.
+        
+        This method handles:
+        - Movement actions (up, down, left, right)
+        - Stay action (with penalty)
+        - Eat chocolate action (with reward if at chocolate position)
+        - Proximity rewards for moving closer to chocolate or mother
+        - Exploration rewards for visiting new positions
+        
+        Args:
+            action: Baby's action (0=up, 1=down, 2=left, 3=right, 4=stay, 5=eat chocolate)
         """
         bx, by = self.baby_pos
         # Note that since this is an array, x (row) direction is vertical
@@ -210,7 +314,17 @@ class AttachmentEnv(AECEnv):
             self.rewards["baby"] += dop_exp
             self.visited.add(new_baby_pos)
     
-    def _step_mother(self, action):
+    def _step_mother(self, action: int) -> None:
+        """
+        Process the mother's action in the environment.
+        
+        This method handles:
+        - Pat action (rewards baby when mother is close)
+        - No operation action (does nothing)
+        
+        Args:
+            action: Mother's action (0=no operation, 1=pat child)
+        """
         if action == 1: # pat
             (bx, by) = self.baby_pos
             (mx, my) = self.mother_pos
@@ -225,9 +339,27 @@ class AttachmentEnv(AECEnv):
         elif action == 0:
             return # do nothing
 
-    def observe(self, agent):
+    def observe(self, agent: str) -> np.ndarray:
+        """
+        Get the observation for a specific agent.
+        
+        Args:
+            agent: Name of the agent ("baby" or "mother")
+        
+        Returns:
+            np.ndarray: Observation array for the specified agent
+        """
         return self._get_obs()[agent]
     
-    def observation_space(self, agent):
+    def observation_space(self, agent: str) -> spaces.Space:
+        """
+        Get the observation space for a specific agent.
+        
+        Args:
+            agent: Name of the agent ("baby" or "mother")
+        
+        Returns:
+            spaces.Space: Observation space for the specified agent
+        """
         return self.observation_spaces[agent]
     
