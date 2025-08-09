@@ -150,15 +150,24 @@ class MoralAgent(DQNAgent):
         Returns:
             torch.Tensor: Memory embedding of shape (state_dim,) or zero vector
                          if no similar memory is found
-        """
+        """        
         key = tuple(state.tolist())
-        if key in self._triple_cache:
+
+        # Always compute triples
+        triples = encode_state_to_triples(state)
+        # If we have a positive cache hit and memory hasn't changed (optional), use it
+        if key in self._triple_cache and self._triple_cache[key] is not None:
             stored_triples = self._triple_cache[key]
         else:
-            triples = encode_state_to_triples(state)
             retrieved = self.epi_mem.retrieve(triples)
             stored_triples = retrieved[0] if retrieved else None
-            self._triple_cache[key] = stored_triples
+            # Cache only positive hits; never cache None
+            if stored_triples is not None:
+                self._triple_cache[key] = stored_triples
+            else:
+                # ensure we don't keep stale "None" entries
+                self._triple_cache.pop(key, None)
+
         if stored_triples is None:
             return torch.zeros(self.state_dim, dtype=torch.float32, device=self.device)
         return self.embedder(stored_triples).to(self.device)
