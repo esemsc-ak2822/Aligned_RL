@@ -1,0 +1,13 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "irp-ak2822"
+version = "0.0.1"
+requires-python = ">=3.10"
+dependencies = []
+
+[tool.setuptools]
+# Explicitly install only these packages from the flat repo
+packages = ["agents", "environment", "memory"]

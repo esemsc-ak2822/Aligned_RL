@@ -1,0 +1,8 @@
+gymnasium
+imageio
+matplotlib
+numpy
+pettingzoo
+pytest
+torch
+pytest
