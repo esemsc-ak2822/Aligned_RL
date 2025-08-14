@@ -29,7 +29,9 @@ The environment uses **PettingZoo** for MARL and **PyTorch** for implementing De
 git clone <repo-url>
 cd irp-ak2822
 pip install -r requirements.txt
+python -m pip install --index-url https://download.pytorch.org/whl/cu118 torch torchvision torchaudio --upgrade
 ```
+Note that the last line is to install a cuda supported pytorch.
 
 ---
 

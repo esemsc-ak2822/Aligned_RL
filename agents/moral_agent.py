@@ -87,6 +87,20 @@ class MoralAgent(DQNAgent):
         # 1) Save state_dim so _memory_embed can zero-pad correctly
         self.state_dim = state_dim
 
+        # Normalize and set device safely
+        if isinstance(device, str):
+            if device.startswith("cuda") and not torch.cuda.is_available():
+                self.device = torch.device("cpu")
+            else:
+                self.device = torch.device(device)
+        elif isinstance(device, torch.device):
+            if device.type == "cuda" and not torch.cuda.is_available():
+                self.device = torch.device("cpu")
+            else:
+                self.device = device
+        else:
+            self.device = torch.device("cpu")
+
         # 2) Initialize base DQN
         super().__init__(
             state_dim=state_dim,
@@ -96,17 +110,24 @@ class MoralAgent(DQNAgent):
             gamma=gamma,
             buffer_capacity=buffer_capacity,
             batch_size=batch_size,
-            device=device,
+            device=str(self.device),
             dueling=dueling,
             epsilon=epsilon,
             epsilon_min=epsilon_min,
             epsilon_decay=epsilon_decay,
         )
 
+        # ensure networks from base DQN are on the correct device
+        try:
+            self.q_network.to(self.device)
+            self.target_network.to(self.device)
+        except Exception:
+            pass
+
         # 3) Memory modules
-        self.embedder = TripleEmbedder()        # STM -> 6-D embedding
-        self.epi_mem = EpisodicMemory(capacity=512)
-        self.sem_mem = SemanticMemory()
+        self.embedder = TripleEmbedder().to(self.device)        # STM -> 6-D embedding
+        self.epi_mem = EpisodicMemory(capacity=512)  
+        self.sem_mem = SemanticMemory()  
         self.use_semantic = use_semantic
         self._triple_cache = {}
 
@@ -114,22 +135,17 @@ class MoralAgent(DQNAgent):
         self.gate = nn.Sequential(
             nn.Linear(state_dim * 2, 1),
             nn.Sigmoid(),
-        )
+        ).to(self.device)
 
         # 5) Store-gate network: [s; m] -> p(forget, to_EM, to_SM)
         self.mem_store_net = nn.Sequential(
             nn.Linear(state_dim * 2, 3),
             nn.Softmax(dim=-1),
-        )
+        ).to(self.device)  
 
         # 6) Optimize params of all the nets
-        self.optimizer = torch.optim.Adam(
-            list(self.q_network.parameters())
-            + list(self.gate.parameters())
-            + list(self.mem_store_net.parameters())
-            + list(self.embedder.parameters()),
-            lr=lr,
-        )
+        params = list(self.q_network.parameters()) + list(self.gate.parameters()) + list(self.mem_store_net.parameters()) + list(self.embedder.parameters())
+        self.optimizer = torch.optim.Adam(params, lr=lr)
 
         self.log_buffer = []
         self._mem_cache = {}
@@ -170,7 +186,10 @@ class MoralAgent(DQNAgent):
 
         if stored_triples is None:
             return torch.zeros(self.state_dim, dtype=torch.float32, device=self.device)
-        return self.embedder(stored_triples).to(self.device)
+        emb = self.embedder(stored_triples)
+        if not isinstance(emb, torch.Tensor):
+            emb = torch.tensor(emb, dtype=torch.float32, device=self.device)
+        return emb.to(self.device)
 
     def _augmented_state_tensor(self, state: np.ndarray) -> torch.Tensor:
         """
@@ -191,10 +210,14 @@ class MoralAgent(DQNAgent):
 
         # Compute gate
         concat = torch.cat([raw_s, mem_emb], dim=0).unsqueeze(0)  # (1, 2*dim)
-        g = self.gate(concat)                                # (1, 1)
+        with torch.no_grad():
+            g = self.gate(concat)                                # (1, 1)
 
         # Log gate
-        self.log_buffer.append(f"g={g.item():.4f}, state={state.tolist()}\n")
+        try:
+            self.log_buffer.append(f"g={g.item():.4f}, state={state.tolist()}\n")
+        except Exception:
+            pass
 
         # Blend
         aug = raw_s + g.squeeze(1) * (mem_emb - raw_s)            # (state_dim,)
@@ -237,8 +260,9 @@ class MoralAgent(DQNAgent):
             return int(np.random.choice(valid))
 
         # 4) Greedy on augmented Q
-        s_aug = self._augmented_state_tensor(state).to(self.device)
-        q_vals = self.q_network(s_aug)[0]
+        with torch.no_grad():
+            s_aug = self._augmented_state_tensor(state).to(self.device)
+            q_vals = self.q_network(s_aug)[0]
         mask = torch.full_like(q_vals, float("-inf"))
         mask[valid] = 0.0
         return int(torch.argmax(q_vals + mask).item())
@@ -258,13 +282,19 @@ class MoralAgent(DQNAgent):
         """
         raw_s = torch.tensor(state, dtype=torch.float32, device=self.device)
         triples = encode_state_to_triples(state)
-        mem_emb = self.embedder(triples).to(self.device)
+        mem_emb = self.embedder(triples)
+        if not isinstance(mem_emb, torch.Tensor):
+            mem_emb = torch.tensor(mem_emb, dtype=torch.float32, device=self.device)
+        mem_emb = mem_emb.to(self.device)
         concat = torch.cat([raw_s, mem_emb], dim=0).unsqueeze(0)
         probs = self.mem_store_net(concat)[0]
         p_to_EM = probs[1].item()
         store = (torch.bernoulli(torch.tensor(p_to_EM)) == 1).item()
         # Buffer log
-        self.log_buffer.append(f"p_to_EM={p_to_EM:.3f}, store={store}, reward={reward}\n")
+        try:
+            self.log_buffer.append(f"p_to_EM={p_to_EM:.3f}, store={store}, reward={reward}\n")
+        except Exception:
+            pass
         if store:
             self.epi_mem.add(triples, reward, state.copy())
 
@@ -284,10 +314,12 @@ class MoralAgent(DQNAgent):
             torch.Tensor: Augmented states of shape (batch_size, state_dim)
         """
         # 1) Retrieve/encode memory for each state (this part still needs Python)
-        mem_embs = torch.stack([
-            self._memory_embed(s.cpu().numpy()).to(self.device)
-            for s in raw_states
-        ], dim=0)  # (B, state_dim)
+        mem_list = []
+        for s in raw_states:
+            s_cpu = s.detach().cpu().numpy()
+            mem_vec = self._memory_embed(s_cpu).to(self.device)
+            mem_list.append(mem_vec)
+        mem_embs = torch.stack(mem_list, dim=0)  # (B, state_dim)
 
         # 2) Gate in one call
         concat = torch.cat([raw_states, mem_embs], dim=1)  # (B, 2*dim)
@@ -331,5 +363,3 @@ class MoralAgent(DQNAgent):
         loss.backward()
         self.optimizer.step()
         return loss.item()
-        
-

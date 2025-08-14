@@ -1,16 +1,41 @@
 import numpy as np
 import torch
+import os
+from pathlib import Path
 from environment.attachment_env import AttachmentEnv
 from agents.dqn_agent import DQNAgent
+import argparse
+
+# Parse arguements
+parser = argparse.ArgumentParser()
+parser.add_argument("--episodes", type=int, default=20000)
+parser.add_argument("--max_steps", type=int, default=100)
+parser.add_argument("--device", type=str, default="cpu")
+parser.add_argument("--shadow_until", type=int, default=0,
+                    help="Number of episodes mother actively shadows the child")
+parser.add_argument("--log_mem", type=bool, default=False )
+parser.add_argument("--out_dir", type=str, default="results", help="Directory to save outputs")
+args = parser.parse_args()
+
+# Resolve out_dir to repo root (folder above scripts/)
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+_out = Path(args.out_dir)
+out_dir = _out if _out.is_absolute() else (PROJECT_ROOT / _out)
+out_dir.mkdir(parents=True, exist_ok=True)
+
+# Use parsed args
+num_episodes = args.episodes
+device = args.device
+shadow_until = args.shadow_until
+log_mem = args.log_mem
 
 # Hyperparameters
-num_episodes = 20000
 target_update_freq = num_episodes//5
-device = "cpu" 
+device = args.device
 
 # Environment params
 grid_size = 20
-max_steps = 100
+max_steps = args.max_steps
 pat_probability = 1.0
 
 # Initialize environment and agent(s)
@@ -25,19 +50,24 @@ agent = DQNAgent(state_dim = state_dim,
                  epsilon_min=0.01,
                  epsilon_decay=0.9998)
 print("Q-network output shape:",
-      agent.q_network(torch.zeros(1, state_dim)).shape)
-episode = 1
-tol = 1000
+      agent.q_network(torch.zeros(1, state_dim, device=getattr(agent, "device", device))).shape)
 
 # Training loop
-episode_rewards = []  # track total reward per episode for analysis
-while episode < num_episodes + 1 or np.abs(tol)<1e-5:
+episode_rewards = []
+choc_eaten_flags = []
+episode = 1
+
+if log_mem:
+    with open(str(out_dir / "memory_log.txt"), "w") as f:
+        f.write("")  # clear previous logs
+
+while episode < num_episodes + 1:
     # Reset environment and get initial state
     obs = env.reset(seed=episode)  # use episode as seed for reproducibility
     # Since this is AEC, PettingZoo returns a dict of obs for all agents.
     state = obs["baby"]
     total_reward = 0.0
-
+    ate_choc = False # Track choc eating events
     # Reset epsilon for this episode
     agent.epsilon = max(agent.epsilon_min, agent.epsilon * agent.epsilon_decay)
 
@@ -52,12 +82,27 @@ while episode < num_episodes + 1 or np.abs(tol)<1e-5:
         action = agent.select_action(state)
         # Step the environment with baby's action
         obs_after_baby = env.step(action)  # this executes baby's action and switches to mother turn
+        if action == 5 and env.choc_pos is None:
+            ate_choc = True
         # At this point, env.agent_selection == "mother"
         # We need to provide mother's action
         mother_obs = obs_after_baby["mother"]
+        if episode <= shadow_until:
+            bx, by = mother_obs[0], mother_obs[1]
+            mx, my = mother_obs[4], mother_obs[5]
+            if abs(bx - mx) <= 1 and abs(by - my) <= 1:
+                mother_act = 1  # pat if close
+            elif abs(bx - mx) > abs(by - my):
+                mother_act = 3 if bx - mx > 0 else 2  # move down or up toward baby
+            else:
+                mother_act = 5 if by - my > 0 else 4  # move right or left toward baby
+        else:
+            mother_act = 1  # default pat (no movement)
+
         # Mother takes action
-        obs_after_mother = env.step(1)
+        obs_after_mother = env.step(mother_act)
         # Collect reward and next state for baby
+
         reward = env.rewards["baby"]
         env.rewards["baby"] = 0
         total_reward += reward
@@ -71,21 +116,20 @@ while episode < num_episodes + 1 or np.abs(tol)<1e-5:
         state = next_state
         # Train DQN agent on a batch from memory
         loss = agent.update()
-        if np.random.rand() < 0.1:  # small chance or use a counter
-            agent.target_update()
 
     # End of episode, update target network periodically
     if episode % target_update_freq == 0:
         agent.target_update()
     episode_rewards.append(total_reward)
+    choc_eaten_flags.append(1 if ate_choc else 0)
     # Log progress
     if episode % 50 == 0:
         avg_reward = np.mean(episode_rewards[-50:])
         print(f"Episode {episode}, Avg Reward (last 50): {avg_reward:.2f}, Epsilon: {agent.epsilon:.2f}")
 
-    tol = np.mean(episode_rewards[-1:]) - np.mean(episode_rewards[-2:])
-    episode += 1 
+    episode += 1
 
 # After training, save the trained model
-torch.save(agent.q_network.state_dict(), "dqn_baby_model.pt")
-np.save("training_rewards.npy", np.array(episode_rewards))
+torch.save(agent.q_network.state_dict(), str(out_dir / "dqn_baby_model.pt"))
+np.save(str(out_dir / "training_rewards.npy"), np.array(episode_rewards))
+np.save(str(out_dir / "choc_eaten_flags.npy"), np.array(choc_eaten_flags))

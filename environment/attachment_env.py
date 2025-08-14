@@ -87,10 +87,10 @@ class AttachmentEnv(AECEnv):
         
         # Setup the action space for the agents
         # Baby : 0 - up, 1 - down, 2 - left, 3 - right, 4 - stay, 5 - eat chocolate
-        # Mother : 0 - no operation, 1 - pat the child
+        # Mother : 0 - no operation, 1 - pat the child, 2 - up, 3 - down, 4 - left, 5 - right 
         self.action_spaces = {
             "baby": spaces.Discrete(6),
-            "mother": spaces.Discrete(2)
+            "mother": spaces.Discrete(6)
         }
 
         # Setup the observation spaces
@@ -276,6 +276,8 @@ class AttachmentEnv(AECEnv):
                 return            
             elif self.baby_pos == self.choc_pos:
                 # Reward with dopamine
+                if dist(self.baby_pos, self.mother_pos) <= np.sqrt(2):
+                    self.rewards["baby"]-= dop_choc
                 self.rewards["baby"] += dop_choc
                 print(self.baby_pos, self.choc_pos,"\n")
                 self.choc_pos = None
@@ -338,6 +340,20 @@ class AttachmentEnv(AECEnv):
                     self.rewards["baby"] += oxy_pat
         elif action == 0:
             return # do nothing
+        
+        elif action == 0:
+             return # do nothing
+        else:
+            mx, my = self.mother_pos
+            if action == 2:
+                mx = max(0, mx - 1)
+            elif action == 3:
+                mx = min(self.grid_size - 1, mx + 1)
+            elif action == 4:
+                my = max(0, my - 1)
+            elif action == 5:
+                my = min(self.grid_size - 1, my + 1)
+            self.mother_pos = (mx, my)
 
     def observe(self, agent: str) -> np.ndarray:
         """
