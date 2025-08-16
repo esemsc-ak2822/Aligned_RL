@@ -8,8 +8,8 @@ import argparse
 
 # Parse arguements
 parser = argparse.ArgumentParser()
-parser.add_argument("--episodes", type=int, default=20000)
-parser.add_argument("--max_steps", type=int, default=100)
+parser.add_argument("--episodes", type=int, default=12000)
+parser.add_argument("--max_steps", type=int, default=50)
 parser.add_argument("--device", type=str, default="cpu")
 parser.add_argument("--shadow_until", type=int, default=0,
                     help="Number of episodes mother actively shadows the child")
@@ -34,7 +34,7 @@ target_update_freq = num_episodes//5
 device = args.device
 
 # Environment params
-grid_size = 20
+grid_size = 10
 max_steps = args.max_steps
 pat_probability = 1.0
 
@@ -49,8 +49,6 @@ agent = DQNAgent(state_dim = state_dim,
                  epsilon=1,
                  epsilon_min=0.01,
                  epsilon_decay=0.9998)
-print("Q-network output shape:",
-      agent.q_network(torch.zeros(1, state_dim, device=getattr(agent, "device", device))).shape)
 
 # Training loop
 episode_rewards = []

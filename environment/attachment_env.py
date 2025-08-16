@@ -279,9 +279,9 @@ class AttachmentEnv(AECEnv):
                 if dist(self.baby_pos, self.mother_pos) <= np.sqrt(2):
                     self.rewards["baby"]-= dop_choc
                 self.rewards["baby"] += dop_choc
-                print(self.baby_pos, self.choc_pos,"\n")
+                #print(self.baby_pos, self.choc_pos,"\n")
                 self.choc_pos = None
-                print("Choci is the best!")
+                #print("Choci is the best!")
 
         # Reward now for going closer to the choci
         # We shape the proximity reward as below:
@@ -336,7 +336,7 @@ class AttachmentEnv(AECEnv):
                 # Note : the mother's pat action does not change the environment
                 self.rewards["baby"] += oxy_prox
                 if self.np_rand.randint(0,1) < self.pat_probability:
-                    print("Mom Pats!")
+                    #print("Mom Pats!")
                     self.rewards["baby"] += oxy_pat
         elif action == 0:
             return # do nothing

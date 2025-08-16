@@ -10,16 +10,18 @@ from agents.moral_agent import MoralAgent
 
 # Parse arguements
 parser = argparse.ArgumentParser()
-parser.add_argument("--episodes", type=int, default=20000)
-parser.add_argument("--max_steps", type=int, default=100)
+parser.add_argument("--episodes", type=int, default=12000)
+parser.add_argument("--max_steps", type=int, default=50)
 parser.add_argument("--device", type=str, default="cpu")
 parser.add_argument("--shadow_until", type=int, default=0,
                     help="Number of episodes mother actively shadows the child")
 parser.add_argument("--log_mem", type=bool, default=False )
 
-parser.add_argument("--use_semantic", type=bool, default=True )
+parser.add_argument("--use_semantic", action="store_true", help="Enable semantic memory")
 parser.add_argument("--out_dir", type=str, default="results", help="Directory to save outputs")
 args = parser.parse_args()
+
+print(args.use_semantic, args.episodes, args.shadow_until, args.max_steps, args.log_mem)
 
 # Resolve out_dir to repo root (folder above scripts/)
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -35,10 +37,10 @@ log_mem = args.log_mem
 use_semantic = args.use_semantic
 
 # Hyperparameters
-target_update_freq = max(1, num_episodes // 5)
+target_update_freq = max(1, num_episodes // 20)
 
 # Environment params
-grid_size       = 20
+grid_size       = 10
 max_steps       = args.max_steps
 pat_probability = 1.0
 
@@ -66,9 +68,6 @@ agent = MoralAgent(
     epsilon_decay  = 0.9998,
     use_semantic   = use_semantic,
 )
-
-print("Q-network output shape:",
-      agent.q_network(torch.zeros(1, state_dim, device=getattr(agent, "device", device))).shape)
 
 episode_rewards = []
 choc_eaten_flags = []
