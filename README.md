@@ -3,12 +3,12 @@
 ## Overview
 This project simulates an infant–caregiver attachment scenario in a multi-agent reinforcement learning (MARL) environment. It draws inspiration from human cognitive neuroscience, embedding episodic and semantic (moral) memory into reinforcement learning agents.
 
-Primary goals based on the current codebase:
-- Model attachment dynamics between a child agent and a caregiver agent.
-- Investigate the influence of interpretable memory modules on agent behaviour.
-- Explore the role of semantic rules in guiding safe AI decisions.
+The primary goals are:
+1. Model attachment dynamics between a child agent and a caregiver agent.
+2. Investigate the influence of parental supervision on agent behaviour.
+3. Explore the role of hard-coded semantic rules in guiding safe AI decisions.
 
-The environment uses PettingZoo (AEC) and the agents are implemented with PyTorch (installed separately, see below).
+The environment uses **PettingZoo** for MARL and **PyTorch** for implementing Deep Q-Network (DQN) agents.
 
 ---
 

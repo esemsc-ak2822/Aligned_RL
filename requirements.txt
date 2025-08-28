@@ -6,3 +6,4 @@ pettingzoo
 pytest
 pandas
 seaborn
+scipy
