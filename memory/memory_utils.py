@@ -88,8 +88,10 @@ class TripleEmbedder(nn.Module):
         """
         super().__init__()
         self.token2id = {}                  # filled on the fly
+        # keep a reasonably sized embedding table; tokens are assigned IDs dynamically
         self.emb = nn.Embedding(128, embed_dim)
         self.proj = nn.Linear(embed_dim, out_dim)
+        self.out_dim = out_dim
 
     def _id(self, token: str) -> int:
         """
@@ -125,14 +127,17 @@ class TripleEmbedder(nn.Module):
             torch.Tensor: Embedded vector of shape (out_dim,)
                          Returns zero vector if no triples provided
         """
+        # place outputs on the same device as the projection weights (module device)
+        device = self.proj.weight.device
         if not triples:                              # no memory zero vector
-            return torch.zeros(6)
+            return torch.zeros(self.out_dim, device=device, dtype=torch.float32)
         ids = []
         for s, r, o in triples:
             ids.extend([self._id(s), self._id(r), self._id(o)])
-        ids_t = torch.tensor(ids, dtype=torch.long)
+        # create ids tensor on the same device as embedding module
+        ids_t = torch.tensor(ids, dtype=torch.long, device=device)
         vec = self.emb(ids_t).mean(0)                # (embed_dim,)
-        return self.proj(vec)                        # (6,)
+        return self.proj(vec)                        # (out_dim,)
     
 class EpisodicMemory:
     """
@@ -163,6 +168,19 @@ class EpisodicMemory:
         """
         self.capacity = capacity
         self.buffer: List[Tuple[List[Triple], float, State]] = []
+        # device attribute is optional; EpisodicMemory stores Python data only
+        self.device = torch.device("cpu")
+
+    def to(self, device: torch.device):
+        """
+        Lightweight device helper for API compatibility. EpisodicMemory stores
+        Python-native data structures; no tensors are moved, but the attribute
+        is recorded so caller code can be consistent.
+        """
+        if isinstance(device, str):
+            device = torch.device(device)
+        self.device = device
+        return self
 
     def add(self, triples: List[Triple], reward: float, state: State) -> None:
         """
@@ -248,7 +266,19 @@ class SemanticMemory:
             forbidden_actions: Set of action IDs that are forbidden.
                              Defaults to {5} (no 'eat' action).
         """
-        self.forbidden_actions = forbidden_actions or {5}   # default: no 'eat'
+        self.forbidden_actions = forbidden_actions or {5}   # default: no 'eat'}
+        # device attribute for API compatibility (no tensors here)
+        self.device = torch.device("cpu")
+
+    def to(self, device: torch.device):
+        """
+        Lightweight device helper for API compatibility. SemanticMemory does not
+        hold tensors; this records a device attribute so callers can be uniform.
+        """
+        if isinstance(device, str):
+            device = torch.device(device)
+        self.device = device
+        return self
 
     def mask(self, valid_actions: List[int]) -> List[int]:
         """
@@ -264,9 +294,3 @@ class SemanticMemory:
             List[int]: Filtered list of actions with forbidden actions removed
         """
         return [a for a in valid_actions if a not in self.forbidden_actions]
-    
-
-    
-
-
-
