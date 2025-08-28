@@ -38,3 +38,22 @@
 - While normal QNet with substantial fine tuning and reward shaping when coupled with increased training period led to substantial improvements, the agent was 
 still unstable
 - A Dueling QNet was created with the same tuned Hyperparameters for basic QNet - Drastic increase in performance and Agent behavior
+
+## August 8th, 2025 Present - Anirudh (AK, student), Antony ( Main Supervisor), Yassine
+- In person meeting with Anotony and Yassine
+- Discussed existing progress, experiments conducted and results
+- Antony suggested possible experiments to perform and potential data to be gathered
+- Antony suggested gathering further data to explore the influence of the mother agent
+
+## August 13th, 2025 Present - Anirudh (student), Dr. Simon (Secondary supervisor)
+- Shared updates on current progress (based code complete and frozen, and gathering results pending) and roadblocks regarding the training time of the network
+- Simon suggested that I could try using the Imperial HPC cluster in case I'm held back by hardware
+
+## August 20th, 2025 Present - Anirudh (student), Dr. Simon (Secondary supervisor)
+- Received guidance on writing my report, suggested an overall structure to be followed
+
+## August 21st, 2025 Present - Anirudh (AK, student), Antony ( Main Supervisor), Haitong ( fellow student)
+- Discussed the progress made in the project - conveyed that the work was complete with all the data gathered
+- Shared the findings of the project and we discussed plan for presenting the work in the report, and it's future scope with respect to scaling the project
+- Antony highlighted possible avenues for exploration in the future included but not limited to adding more obstacles, different supervisory patterns etc
+
