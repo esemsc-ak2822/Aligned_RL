@@ -1,26 +1,25 @@
 # Human-Inspired Machine Intelligence: A Neurobiological Framework for AGI Development
 
 ## Overview
-This project simulates an infant–caregiver attachment scenario in a multi-agent reinforcement learning (MARL) environment. It draws inspiration from human cognitive neuroscience, embedding **episodic memory** and **semantic (moral) memory** into reinforcement learning agents.
+This project simulates an infant–caregiver attachment scenario in a multi-agent reinforcement learning (MARL) environment. It draws inspiration from human cognitive neuroscience, embedding episodic and semantic (moral) memory into reinforcement learning agents.
 
-The primary goals are:
-1. Model attachment dynamics between a child agent and a caregiver agent.
-2. Investigate the influence of interpretable memory modules on agent behaviour.
-3. Explore the role of hard-coded semantic rules in guiding safe AI decisions.
+Primary goals based on the current codebase:
+- Model attachment dynamics between a child agent and a caregiver agent.
+- Investigate the influence of interpretable memory modules on agent behaviour.
+- Explore the role of semantic rules in guiding safe AI decisions.
 
-The environment uses **PettingZoo** for MARL and **PyTorch** for implementing Deep Q-Network (DQN) agents.
+The environment uses PettingZoo (AEC) and the agents are implemented with PyTorch (installed separately, see below).
 
 ---
 
-## Features
-- **Attachment Environment** (`attachment_env.py`): A grid-based world with mother, child, and chocolate objects.
-- **Base DQN Agent** (`dqn_agent.py`): Implements standard and dueling DQN architectures.
-- **Moral Agent** (`moral_agent.py`): Augmented with episodic and semantic memory for interpretable decision-making.
-- **Memory Utilities** (`memory_utils.py`): Tools for storing, querying, and interpreting episodic memory.
-- **Training Scripts**:
-  - `train.py`: Train a base DQN agent.
-  - `train_mem.py`: Train a memory-augmented agent.
-- **Visualization** (`visualize.py`): Plots and heatmaps for interpretability.
+## Components
+- `environment/attachment_env.py`: Grid world with mother, baby, and chocolate.
+- `agents/dqn_agent.py`: Base and dueling DQN implementations.
+- `agents/moral_agent.py`: DQN extended with episodic and semantic memory and gating.
+- `memory/memory_utils.py`: Triple encoding, episodic memory, and semantic mask utilities.
+- `scripts/train.py`: Train the base DQN agent.
+- `scripts/train_mem.py`: Train the memory-augmented agent (optionally enabling semantic rules).
+- `scripts/visualize.py`: Load a trained model and export a rollout GIF.
 
 ---
 
@@ -29,64 +28,110 @@ The environment uses **PettingZoo** for MARL and **PyTorch** for implementing De
 git clone <repo-url>
 cd irp-ak2822
 pip install -r requirements.txt
+
+# Install PyTorch separately (to control CUDA builds)
 python -m pip install --index-url https://download.pytorch.org/whl/cu118 torch torchvision torchaudio --upgrade
 ```
-Note that the last line is to install a cuda supported pytorch.
+Note: PyTorch is intentionally not listed in `requirements.txt` to avoid installing a CPU-only build. Install an appropriate CUDA-enabled wheel as shown above or per your system.
 
 ---
 
 ## Usage
 
-### Training a base agent
-```bash
-python train.py --episodes 1000 --max_steps 200
-```
+All commands are run from the repository root using the `scripts` module paths.
 
-### Training a moral agent
+### Train base DQN agent
 ```bash
-python train_mem.py --episodes 1000 --max_steps 200 --use_semantic True
+python -m scripts.train \
+  --episodes 12000 \
+  --max_steps 50 \
+  --device cpu \
+  --shadow_until 0 \
+  --out_dir results
 ```
+Artifacts saved:
+- `results/dqn_baby_model.pt`
+- `results/training_rewards.npy`
+- `results/choc_eaten_flags.npy`
 
-### Visualizing agent behaviour
+### Train memory-augmented agent (with optional semantic rules)
 ```bash
-python visualize.py --model_path models/memory_agent.pt
+python -m scripts.train_mem \
+  --episodes 12000 \
+  --max_steps 50 \
+  --device cpu \
+  --shadow_until 0 \
+  --use_semantic \
+  --out_dir results
 ```
+Artifacts saved:
+- `results/advanced_dqn_baby_model.pt`
+- `results/advanced_training_rewards.npy`
+- `results/advanced_choc_eaten_flags.npy`
+- `results/episodic_memory_buffer.pkl` (if available)
+- `results/reward_vs_episode.png`
+
+### Visualize a trained model (export GIF)
+```bash
+# Moral agent (semantic rules optional)
+python -m scripts.visualize \
+  --model_path results/advanced_dqn_baby_model.pt \
+  --agent moral \
+  --use_semantic True \
+  --mother_policy follow
+
+# Base DQN agent
+python -m scripts.visualize \
+  --model_path results/dqn_baby_model.pt \
+  --agent dqn
+```
+Outputs:
+- GIF saved next to the model as `<model_stem>_rollout.gif` by default.
+
+Flags of note (from the code):
+- `scripts.train_mem.py` uses `--use_semantic` as a boolean flag (no value needed).
+- `scripts.visualize.py` expects `--use_semantic` as a boolean value (e.g., `True`/`False`).
+- `--out_dir` is resolved relative to the repo root when not absolute.
 
 ---
 
 ## Folder Structure
 ```
-root/
+irp-ak2822/
 ├── agents/
 │   ├── dqn_agent.py
-│   ├── moral_agent.py
+│   └── moral_agent.py
+├── deliverables/
+│   ├── ak2822-final-report.pdf
+│   └── ak2822-project-plan.pdf
 ├── environment/
 │   └── attachment_env.py
 ├── memory/
 │   └── memory_utils.py
+├── notebooks/
+│   ├── interpret.ipynb
+│   └── post_process.ipynb
 ├── scripts/
 │   ├── train.py
 │   ├── train_mem.py
-│   ├── visualize.py
-├── models/
-│   ├── base_agent.pt
-│   ├── memory_agent.pt
+│   └── visualize.py
 ├── tests/
-│   ├── test_env.py
 │   ├── test_agents.py
-│   ├── test_memory.py
+│   ├── test_env.py
+│   └── test_memory.py
+├── figures/ (generated plots)
+├── results/ (training outputs)
 ├── README.md
-├── requirements.txt
-└── config.ini  (optional – parameters)
+├── pyproject.toml
+└── requirements.txt
 ```
 
 ---
 
 ## Requirements
-See `requirements.txt` for full dependencies.
+See `requirements.txt` for dependencies other than PyTorch. Install PyTorch separately as above.
 
 ---
 
 ## References
-This work builds on research in reinforcement learning, cognitive neuroscience, and interpretable AI.  
-See `ak2822-project-plan.pdf` for detailed literature review.
+See `deliverables/ak2822-project-plan.pdf` and `deliverables/ak2822-final-report.pdf` for background and results.
