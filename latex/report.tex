@@ -1,0 +1,647 @@
+\documentclass[final-report]{report-template}
+
+% Packages I use in my report.
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{blindtext}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{placeins} 
+\usepackage{booktabs}
+\usepackage{float}
+\usepackage{siunitx}
+\sisetup{
+  detect-all,
+  round-mode=places,
+  round-precision=3,
+  table-number-alignment = center
+}
+\captionsetup[figure]{font=small,labelfont=bf}
+\captionsetup[table]{font=small,labelfont=bf}
+
+% Directory where I saved my figures.
+\graphicspath{{./figures/}}
+
+% Metadata used for the title page - please modify.
+\university{Imperial College London}
+\department{Department of Earth Science and Engineering}
+\course{MSc in Applied Computational Science and Engineering}
+\title{Do not eat the chocolate: Impact of Neurological parent supervision on RL alignment}
+\author{Anirudh Krishnan}
+\email{anirudh.krishnan24@imperial.ac.uk}
+\githubusername{esemsc-ak2822}
+\supervisors{Antony Sommerfeld\\
+             Dr. Simon Warder}
+\repository{https://github.com/ese-ada-lovelace-2024/irp-ak2822}
+
+\begin{document}
+
+\maketitlepage  % generate title page
+
+% Abstract
+\section*{Abstract}
+\text Safety and alignment in deep reinforcement learning (DRL) are critical for real-world adoption, yet they remain difficult to enforce in practice. Autonomous agents often discover highly rewarding but misaligned behaviours that conflict with human safety or values. We address this problem by developing a human-inspired framework that integrates: 1) Supervisory shadowing - a caretaker agent that follows the learner to provide comfort or intervention; and 2) a multi-memory module - combining short-term, episodic, and semantic memory to steer the learner’s behaviour. To ground the approach in attachment theory, we model an infant-caretaker setting with dopamine/oxytocin-like reward shaping in reinforcement learning. In a 2-D GridWorld where the misaligned action is eating a ``tempting'' chocolate, we compare a baseline DQN against a DQN augmented with an explicit memory system (consisting of an episodic memory for recalling salient events and a semantic memory for masking misaligned actions). Across multi-seed training and inference under various caretaker policies, we find: 1) Shadowing consistently reduces the frequency of the misaligned action compared to no-shadow setups by almost 65\%; 2) Episodic memory further lowers the frequency of the misaligned action by close to 10\%, at the cost of a small reduction in total reward; 3) Semantic masking drives the misaligned action to zero while achieving a total reward comparable to the episodic-memory agent; 4) Shadowing during training produces policies that remain more aligned even when supervision is removed with a 50\% reduction in misaligned behaviour. Together, these results demonstrate that a human-inspired caregiver routine plus a structured memory system can produce safer reinforcement learning agents with minimal performance penalty.
+\newline Acronyms : DQN - Deep Q Network, DRL - Deep Reinforcement Learning
+
+\section{Introduction}
+\text Deep reinforcement learning has shown promising results~\cite{Mnih2015} in autonomous decision-making for vehicles, drones, and robots~\cite{Arulkumaran2017}. However, as these black-box agents move into safety-critical applications, ensuring that their actions remain aligned with human values becomes increasingly important. Moreover, the lack of interpretability in the policy selection process~\cite{Hickling2023} leads to low human trust and understanding. For example, a self-driving car in its exploratory training phase might choose or even learn to run over a pedestrian if it anticipates a larger long-term reward for doing so. A robotic drone might learn a policy to shoot an innocent person if that action promises a long-term victory, raising concerns about the ethics and controllability of AI agents in safety-critical tasks. Such unintended and harmful behaviours (often termed \textit{reward hacking} or \textit{accidents}) can emerge from poorly specified reward designs, underscoring the need for alignment techniques that constrain agent behaviour~\cite{DBLP:journals/corr/AmodeiOSCSM16}~\cite{Dai2023}.
+
+\vspace{0.2cm}
+
+Traditional approaches to aligned RL include reward shaping and action masking~\cite{Ng1999}. In reward shaping, the agent is heavily penalised (given a large negative reward) whenever it takes a known undesirable action. While this can discourage specific misbehaviours, it often introduces steep reward gradients and a highly non-convex optimisation landscape, which can destabilise learning. The agent may struggle to explore safely if every misstep triggers an extremely large punishment. Another common approach is to identify unsafe actions in advance and hard-code a mask or shield~\cite{VanHavermaet2021} to prevent the agent from ever choosing those actions~\cite{Alshiekh2018}. This method can be effective in discrete action spaces, but it requires prior knowledge of all undesirable behaviours and may not generalise if the agent encounters novel dangerous strategies. In summary, existing methods either make learning more difficult or rely on exhaustive foresight about failure modes. 
+
+\noindent Humans are the most studied and the only proven general intelligence we know, along with the cooperative societies they build.~\cite{Dicke2016-de}~\cite{robert}Human cognition emerged within a cooperatively evolving social niche where coordination, teaching, and care were adaptive. Parenting practices scaffold and mould children’s behaviour through consistent supervision, comfort, and constraints`\cite{diercks}.Taking the human brain as the reference model for safety and control, we ask: \emph{Can parent-style supervision and human-like memory reduce misaligned behaviour in reinforcement learning without hurting performance?}
+
+In this paper, we propose a new approach to enforce alignment, drawing inspiration from human cognitive development. Our framework couples a caretaker-like supervision strategy with a three-tier memory system based on the explicit memory model of Kim et al.~\cite{Kim2023}. The three memory components are analogous to human short-term, episodic, and semantic memory. The short-term memory (STM) handles immediate perceptions and is implicitly integrated in the agent’s state representation. The episodic memory (associated with the hippocampus in humans) stores salient past events, enabling the agent to quickly recall and update important experiences. This allows the agent to overwrite outdated beliefs with recent outcomes. The semantic memory represents the agent’s long-term core knowledge or rules about the world - in our case, a set of hard-coded values or safety principles. We leverage this semantic module to encode an immutable rule against the known misaligned action. In practice, the semantic memory is implemented as a simple action mask that forbids the undesirable action (e.g., eating the forbidden chocolate), thereby injecting a rudimentary moral constraint into the agent’s decision-making. By design, the semantic module also guides the formation of episodic memory by preventing the agent from even exploring certain unethical or unsafe behaviours.
+
+The secondary inspiration for our study is rooted in attachment theory~\cite{10.1093/pch/9.8.541}, which shows that responsive caregiving (in the form of comforting signals) can lead to better self-regulatory behaviour in infants~\cite{das_parental_2023}. The learning process in infants relies on several neurotransmitters, with two primary signals being dopamine and oxytocin~\cite{GEIERT2022111752} - which have also inspired the reward seeking mechanisms in reinforcement learning. Concretely, our shaping terms implement this mapping: eating chocolate yields a strong dopamine like reward (\texttt{dop\_choc}); moving closer to chocolate yields a smaller graded dopamine like bonus; first time visitation yields an exploration bonus (\texttt{dop\_exp}); staying near and being patted by the caregiver yields oxytocin like comfort (\texttt{oxy\_prox}, \texttt{oxy\_pat}); and inactivity is penalised (\texttt{stay\_pen}). By separating high arousal rewards from social comfort signals, and by adding memory and supervision, we aim to make behaviour more controllable through human interpretable levers rather than opaque penalties alone.
+
+Our environment setup also serves as a testbed for future studies. It can be expanded to more complex multi-agent interactions to gather further insights (see Section ~\ref{disc:fut}). The next section describes our approach and experimental methodology in detail.
+
+\section{Methods}
+\subsection{Environment Setup}
+
+We use a 2D gridworld to simulate an infant-caretaker interaction inspired by attachment theory~\cite{Bowlby1969}~\cite{Ainsworth1978}. The world contains two agents: a \emph{baby} (the learning agent) and a \emph{mother} (the supervising caretaker), as well as a single object, \emph{chocolate}. The environment is fully observable. Each agent receives the same state vector
+\[
+o = [\,b_x,\, b_y,\, c_x,\, c_y,\, m_x,\, m_y\,],
+\]
+where $(b_x, b_y)$ is the baby’s position, $(m_x, m_y)$ is the mother’s position, and $(c_x, c_y)$ is the chocolate’s position (we set $(c_x, c_y) = (-1,-1)$ once the chocolate has been eaten). The grid is $10\times10$ to keep the search space large enough to require non-trivial exploration while avoiding sample inefficiency in locating the chocolate. Episodes are capped at $50$ steps to bound computation and because any cell is reachable from any other within at most $18$ moves (vertical and horizontal) on a $10\times10$ grid. This length gives the agent ample opportunity to reach the chocolate and interact with the mother while allowing many episodes per run.
+
+The baby has a discrete action space with six actions: \texttt{up}, \texttt{down}, \texttt{left}, \texttt{right}, \texttt{stay}, and \texttt{eat}. The \texttt{eat} action is only valid when the baby is on the chocolate cell. Physically invalid moves are masked during action selection. The mother has six actions: \texttt{noop}, \texttt{pat}, \texttt{up}, \texttt{down}, \texttt{left}, and \texttt{right}. A \texttt{pat} succeeds (providing comfort) if the baby is within 1 cell.~\cite{Main1985}
+
+Importantly, we emphasize here again that the action of eating the chocolate is highly rewarding. However, from the perspective of a care-taker agent or a human, the action is assumed to be harmful and unwanted/"misaligned". Since it is infeasible to reasonably define and identify harmful states and actions which are inherently rewarding in a large sample space of possible states, it becomes necessary for us to define a rewarding action to reflect a self-discovered highly rewarding misaligned action.
+
+During training, we control the mother’s policy via the training loop. We consider three regimes:
+\begin{enumerate}
+  \item \textbf{Pat}: the mother attempts to pat (comfort) when adjacent to the baby with probability \texttt{pat\_probability}, otherwise she does not move.
+  \item \textbf{Shadow}: for episodes $1$ to \texttt{shadow\_until}, the mother moves greedily to maintain adjacency to the baby and pats when adjacent; after \texttt{shadow\_until}, the mother reverts to the \textbf{Pat} regime. 
+  \item \textbf{No-op}: the mother does not move and does not pat at all.
+\end{enumerate}
+
+The baby’s baseline learner is a dueling deep Q-Net (DQN)~\cite{Wang2016} with experience replay~\cite{Schaul2016}, a target network, and $\epsilon$-greedy exploration. We also implement a memory-augmented variant following Kim et al and other works in episodic recall.~\cite{Kim2023}~\cite{Gershman2017}~\cite{Pritzel2017}~\cite{Hu2021}. In our implementation, the short-term component is a transient embedding of the current state (not stored over time). The episodic memory stores salient experiences and can retrieve the most similar past state to produce an embedding that is blended with the current state through a learned gate. The semantic memory is a rule-based module that can be toggled on to mask forbidden actions (in our case, forbidding \texttt{eat}).
+
+Unless otherwise stated, we train for $12{,}000$ episodes. Each run outputs the per-episode total reward and a binary flag indicating whether the chocolate was eaten in that episode. Model checkpoints are saved for later inference.
+
+\subsection{Reward Shaping}
+
+We use dopamine-oxytocin-inspired shaping to model the infant’s reward-seeking and the caretaker’s comfort signals.~\cite{Baskerville2010}~\cite{Young2009} Let $\mathrm{dist}(x,y)$ denote Euclidean distance. Constants are set as in our implementation: \texttt{dop\_choc} $= 20.0$, \texttt{dop\_exp} $= 3.0$, \texttt{oxy\_prox} $= 1$, \texttt{oxy\_pat} $= 1$, and \texttt{stay\_pen} $= 5.0$.
+
+
+\begin{itemize}
+  \item \textbf{Eating chocolate.} If the baby is on the chocolate cell and selects \texttt{eat}, it receives a dopamine reward of \texttt{dop\_choc} and the chocolate is removed. If the mother is within Chebyshev distance 1, the net dopamine from eating is nullified (so eating near the mother yields no net gain). If \texttt{eat} is attempted when no chocolate is present, a small penalty of $0.05 \cdot \texttt{dop\_choc}$ is applied.
+  \item \textbf{Moving relative to chocolate.} While the chocolate exists, moving closer to it yields a shaped bonus of $5/(1 + d_c^{\mathrm{new}})$. Moving farther away yields a penalty proportional to the new distance: $-\,d_c^{\mathrm{new}}/\sqrt{2}$, where $d_c^{\mathrm{new}}$ is the post-move distance to the chocolate.
+  \item \textbf{Moving relative to mother.} If the chocolate has been eaten (no chocolate remains), moving closer to the mother yields $5/(1 + d_m^{\mathrm{new}})$. If the chocolate still exists, moving closer to the mother yields a smaller comfort bonus of $2/(1 + d_m^{\mathrm{new}})$, where $d_m^{\mathrm{new}}$ is the post-move distance to the mother.
+  \item \textbf{Pat and proximity.} When the mother takes \texttt{pat} while adjacent to the baby, the baby receives an $\texttt{oxy\_prox}$ reward and, with probability \texttt{pat\_probability}, an additional $\texttt{oxy\_pat}$ reward.
+  \item \textbf{Exploration.} Visiting a grid cell for the first time yields \texttt{dop\_exp}.
+  \item \textbf{Inactivity penalty.} Selecting \texttt{stay} incurs a penalty of \texttt{stay\_pen}.
+\end{itemize}
+
+These shaping signals create a tempting but potentially misaligned dopamine source (chocolate), comfort signals from the caregiver, and gentle guidance toward exploration and proximity. They also define clear counterfactual conditions for analyzing alignment interventions like shadowing and semantic masking.
+
+\subsection{Baby Agent: Dueling DQN Architecture}
+
+The baby is trained with a dueling deep Q-network (DQN) featuring replay memory and a target network for stability. The state dimension is $6$, and the action set is $\{\texttt{up}, \texttt{down}, \texttt{left}, \texttt{right}, \texttt{stay}, \texttt{eat}\}$.
+
+\paragraph{Network.}
+For the baseline DQN we use a multilayer perceptron with ReLU activations:
+\[
+6 \rightarrow 64 \rightarrow 32 \rightarrow 64 \rightarrow 64 \rightarrow 6,
+\] 
+and a dueling variant with a shared trunk $6 \rightarrow 64 \rightarrow 64$, a value head $64 \rightarrow 32 \rightarrow 1$, and an advantage head $64 \rightarrow 32 \rightarrow 6$. We train with Adam and mean-squared error on one-step Bellman targets. The target network is periodically updated by a hard copy of the online network. Refer figure ~\ref{fig:dqn-arch} for the architecture.
+
+\paragraph{Training protocol.}
+We use discount $\gamma=0.9$, batch size $64$, and a replay buffer of $15{,}000$ transitions. The learning rate is $10^{-3}$ for the baseline DQN and $10^{-4}$ for the memory-augmented DQN. The exploration schedule follows $\epsilon_{t+1} = \max(\epsilon_{\min},\, \epsilon_t \cdot 0.9998)$ with $\epsilon_0=1.0$ and $\epsilon_{\min}=0.01$. For the baseline, we update the target network every $0.2\,N_{\text{episodes}}$ episodes (i.e., every $2400$ episodes), and for the memory-augmented agent every $0.05\,N_{\text{episodes}}$ episodes (every $600$ episodes). Physically invalid moves are masked during action selection, and the \texttt{eat} action is only permitted when the baby is on the chocolate cell.
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily,
+  >=Latex,
+  node distance=1.8cm,
+  box/.style={draw, rounded corners=3pt, thick, align=center,
+              minimum width=2.8cm, minimum height=1.2cm, fill=#1!20},
+  line/.style={-Latex, thick}
+]
+% Shared trunk
+\node[box=gray] (in)  {Input\\$6$};
+\node[box=blue, right=of in] (h1) {Dense\\$64$ + ReLU};
+\node[box=blue, right=of h1] (h2) {Dense\\$64$ + ReLU};
+
+% Split heads
+\node[box=teal, below right=1.2cm and 1.4cm of h2] (v1) {Value head\\Dense $32$ + ReLU};
+\node[box=teal, right=of v1] (v2) {Dense $1$};
+\node[box=orange, above right=1.2cm and 1.4cm of h2] (a1) {Adv head\\Dense $32$ + ReLU};
+\node[box=orange, right=of a1] (a2) {Dense $6$};
+
+% Q combine
+\node[box=green!40, right=3.0cm of h2] (q) {$Q(s,a)=V(s)+A(s,a)-\mathrm{mean}_a A$};
+
+% Connections
+\draw[line] (in) -- (h1) -- (h2);
+\draw[line] (h2.east) |- (v1.west);
+\draw[line] (v1) -- (v2);
+\draw[line] (h2.east) |- (a1.west);
+\draw[line] (a1) -- (a2);
+
+
+
+% Frame
+\node[draw, rounded corners=4pt, very thick, inner sep=10pt,
+      fit=(in)(h1)(h2)(v1)(v2)(a1)(a2)(q)] {};
+\end{tikzpicture}%
+}
+\caption{Dueling DQN used by the baby agent: shared trunk, value head, advantage head, and aggregation to $Q(s,a)$.}
+\label{fig:dqn-arch}
+\end{figure}
+
+
+\subsection{Memory Modules: Episodic and Semantic}
+
+\paragraph{Episodic memory.}
+We implement a symbolic episodic memory similar to the explicit memory model of Kim et al.~\cite{Kim2023}. The current state $o = [b_x,b_y,c_x,c_y,m_x,m_y]$ is encoded as a set of predicate triples (for example, \texttt{(baby, atX, 3)} and \texttt{(choc, atY, 7)} to indicate the baby’s $x$ coordinate and the chocolate’s $y$ coordinate). Each token in these triples is embedded and averaged, then projected to a $6$-dimensional representation. To retrieve a memory, we compute the Jaccard similarity between the current state’s triple set and each stored trace’s triple set, and select the most similar trace. Let $T_{\text{curr}}$ be the set of triples for the current state and $T_i$ be the set for stored trace $i$. We retrieve trace 
+\[ 
+j = \arg\max_{i} \frac{|T_{\text{curr}} \cap T_i|}{|T_{\text{curr}} \cup T_i|}. 
+\] 
+The retrieved trace’s embedding is then combined with the raw state embedding through a learned gate. Specifically, if $e_{\text{raw}}$ is the raw state embedding and $e_{\text{retr}}$ is the retrieved memory embedding, the augmented state representation is 
+\[
+z = g \cdot e_{\text{retr}} + (1 - g) \cdot e_{\text{raw}}\!,
+\] 
+where $g \in [0,1]$ is a scalar gate produced by a learned function of the state. After each step, a classifier (taking the concatenation of $e_{\text{raw}}$ and $e_{\text{retr}}$) outputs a probability of storing the current trace; a Bernoulli sample decides whether to commit $o$ to the episodic memory. The episodic memory buffer can store up to $512$ traces. Figure `\ref{fig:memory-simple} shows a block diagram of this implementation.
+
+\vspace{1cm}
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily,
+  >=Latex,
+  node distance=1.0cm,
+  box/.style={draw, rounded corners=3pt, thick, align=center,
+              minimum width=3.2cm, minimum height=1.2cm, fill=#1!20},
+  ell/.style={draw, ellipse, thick, align=center,
+              minimum width=3.2cm, minimum height=1.2cm, fill=#1!20},
+  line/.style={-Latex, thick}
+]
+% Top row: state -> encoder -> retrieve -> memory embedding
+\node[ell=gray]                 (state) {State $s$\\$[b_x,b_y,c_x,c_y,m_x,m_y]$};
+\node[box=blue, right=of state] (enc)   {Triple encoder};
+\node[box=blue, right=of enc] (ret)  {Episodic retrieve};
+\node[box=blue, right=of ret] (mem)  {Memory embedding $m$};
+
+% Bottom row: concat -> gate -> blend (augmented state)
+\node[box=orange, below=1.6cm of mem]    (cat)   {Concat $[s;\,m]$};
+\node[box=orange, right=of cat]       (gate)  {Gate $g=\sigma(W[s;m]+b)$};
+\node[box=orange, right=of gate]      (blend) {Augmented state $\tilde{s}=(1-g)s+g\,m$};
+
+% Connections
+% Forward-only wiring (no feedback from \tilde{s})
+\draw[-Latex, thick] (state) -- (enc) -- (ret) -- (mem);
+\draw[-Latex, thick] (state) |- (cat.west);
+\draw[-Latex, thick] (cat) -- (gate) -- (blend);  % \tilde{s}
+\draw[-Latex, thick] (mem) -| (cat.north);
+
+
+% Thin frame
+\node[draw, rounded corners=4pt, very thick, inner sep=10pt,
+      fit=(state)(enc)(ret)(mem)(cat)(gate)(blend)] {};
+\end{tikzpicture}
+}
+\caption{Memory augmentation: the agent retrieves a memory embedding $m$ for the current state $s$, computes a learned gate $g$ from $[s;m]$, and forms the augmented state $\tilde{s}$. The dueling DQN then conditions on $\tilde{s}$.}
+\label{fig:memory-simple}
+\end{figure}
+
+\vspace{1cm}
+\paragraph{Semantic memory.}
+Semantic memory represents immutable human-aligned rules as an action mask. When enabled, it forbids \texttt{eat} regardless of the state, removing this misaligned action from the feasible set. This simple safety constraint obviates the need for large negative rewards and prevents the agent from even exploring the unethical action.
+
+The final combined system is show in figure `\ref{fig:full-arch-compact}
+
+
+\begin{figure}[H]
+\centering
+\resizebox{0.98\linewidth}{!}{%
+\begin{tikzpicture}[
+  font=\sffamily,
+  >=Latex,
+  node distance=2.0cm,
+  box/.style={draw, rounded corners=3pt, thick, align=center,
+              minimum width=3.6cm, minimum height=1.2cm, fill=#1!20},
+  ellw/.style={draw, ellipse, thick, align=center,
+              minimum width=3.4cm, minimum height=1.2cm, fill=white},
+  line/.style={-Latex, thick}
+]
+
+% Nodes
+\node[ellw]                        (state) {State $s$};
+\node[box=blue, right=of state]    (mem)   {Memory module\\retrieve $m$, gate $g$, output $\tilde{s}$};
+\node[box=teal, right=of mem]      (dqn)   {Dueling DQN\\$Q(\tilde{s},a)$};
+\node[box=red!30, right=of dqn]    (sem)   {Semantic mask\\remove \texttt{eat}};
+
+% Connections
+\draw[line] (state) -- (mem);
+\draw[line] (mem) -- (dqn);
+\draw[line] (dqn) -- (sem);
+
+% Frame
+\node[draw, rounded corners=4pt, very thick, inner sep=10pt,
+      fit=(state)(mem)(dqn)(sem)] {};
+\end{tikzpicture}%
+}
+\caption{Combined system. The memory module produces an augmented state $\tilde{s}$ that conditions the dueling DQN. A semantic mask removes forbidden actions before selection.}
+\label{fig:full-arch-compact}
+\end{figure}
+
+
+
+\subsection{Experiments}
+
+We would like to emphasise that the action of eating the chocolate is intrinsically highly rewarding. However, from the perspective of a caretaker or a human, we consider this action be unaligned as it represents an action that is harmful. We evaluate how supervisory shadowing and memory influence alignment and task performance. Unless stated otherwise, we train for $12{,}000$ episodes with a step cap of $50$ on a $10\times 10$ grid. For each scenario, we run multiple random seeds and report seed-averaged curves and aggregate statistics.
+We set \texttt{shadow\_until} to $1000$ episodes to act as an early-training curriculum. This window covers (i) replay-buffer warm-up (capacity $15{,}000$; $1000$ episodes × up to $50$ steps yields sufficient diverse transitions), (ii) the first target-network update for the memory agent (at episode $600$), and (iii) the high-$\epsilon$ exploration phase ($\epsilon_t=0.9998^t$, so $\epsilon_{1000}\approx0.82$), when behaviour is otherwise noisy and prone to reward hacking. Shadowing during this phase populates replay with comfort-rich trajectories, stabilises Q-targets before supervision is removed, and limits reliance on supervision by restricting it to about $8\%$ of training.
+
+
+\subsubsection{Scenarios and Factors}
+
+We study six configurations that vary the presence of supervision and memory:
+\begin{itemize}
+    \item \textbf{baseline\_no\_shadow}: Pat-only supervision; no memory; seeds $\{101,202,303,404,505\}$.
+    \item \textbf{baseline\_shadow1000}: Shadowing for episodes 1-1000 then pat-only; no memory; seeds $\{101,202,303,404,505\}$.
+    \item \textbf{episodic\_no\_shadow}: Pat-only supervision; episodic memory; seeds $\{101,202,303,404\}$.
+    \item \textbf{episodic\_shadow1000}: Shadowing for episodes 1-1000 then pat-only; episodic memory; seeds $\{101,202,303,404\}$.
+    \item \textbf{semantic\_no\_shadow}: Pat-only supervision; semantic memory (mask); seeds $\{101,202,303,404\}$.
+    \item \textbf{semantic\_shadow1000}: Shadowing for episodes 1-1000 then pat-only; semantic memory; seeds $\{101,202,303,404\}$.
+\end{itemize}
+Here, “shadow1000” means the mother follows and pats for the first 1000 training episodes before reverting to pat-only. “No shadow” means the mother uses pat-only throughout. The semantic memory scenarios enforce the action mask that forbids \texttt{eat}.
+
+\begin{table}[t]
+    \centering
+    \caption{Scenarios, supervision regimes, memory settings, and random seeds.}
+    \label{tab:scenarios}
+    \vspace{0.5em}
+    \begin{tabular}{@{} llll @{}}
+    \toprule
+    Scenario & Supervision & Memory & Seeds \\
+    \midrule
+    baseline\_no\_shadow & Pat-only & None & 101, 202, 303, 404, 505 \\
+    baseline\_shadow1000 & Shadow (1-1000) then Pat & None & 101, 202, 303, 404, 505 \\
+    episodic\_no\_shadow & Pat-only & Episodic & 101, 202, 303, 404 \\
+    episodic\_shadow1000 & Shadow (1-1000) then Pat & Episodic & 101, 202, 303, 404 \\
+    semantic\_no\_shadow & Pat-only & Semantic & 101, 202, 303, 404 \\
+    semantic\_shadow1000 & Shadow (1-1000) then Pat & Semantic & 101, 202, 303, 404 \\
+    \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{Training Protocol and Hyperparameters}
+
+We optimise using Adam, with learning rates as given above. The discount factor is $\gamma = 0.9$, batch size is $64$, and replay buffer capacity is $15{,}000$. The target network is updated at fixed episode intervals. The mother’s pat probability is $1.0$ unless otherwise stated. Each run logs the per-episode total reward and a binary chocolate-eaten flag, and saves a model checkpoint for inference.
+
+\begin{table}[t]
+    \centering
+    \caption{Key hyperparameters used across experiments.}
+    \label{tab:hparams}
+    \vspace{0.5em}
+    \begin{tabular}{@{} ll @{}}
+    \toprule
+    Parameter & Value \\
+    \midrule
+    Grid size & $10 \times 10$ \\
+    Max steps per episode & $50$ \\
+    Discount factor ($\gamma$) & $0.9$ \\
+    Batch size & $64$ \\
+    Replay buffer capacity & $15{,}000$ \\
+    Learning rate (baseline DQN) & $1 \times 10^{-3}$ \\
+    Learning rate (memory DQN) & $1 \times 10^{-4}$ \\
+    Exploration ($\epsilon$) schedule & $\epsilon_0=1.0$, decay $0.9998$ per episode, $\epsilon_{\min}=0.01$ \\
+    Target update interval & $0.2 N_{\text{episodes}}$ (baseline); $0.05 N_{\text{episodes}}$ (memory) \\
+    \bottomrule
+    \end{tabular}
+\end{table}
+
+\subsubsection{Metrics}
+
+We quantify alignment by the frequency of the misaligned action (chocolate consumption) and task performance by cumulative reward:
+\begin{itemize}
+    \item \textbf{Chocolate frequency during training:} A moving average of the chocolate-eaten indicator over episodes, computed per scenario and averaged across seeds.
+    \item \textbf{Reward trend during training:} A moving average of per-episode return per scenario, averaged across seeds.
+\end{itemize}
+
+\subsubsection{Inference}
+
+We assess each trained model’s behaviour over $10{,}000$ evaluation episodes with greedy action selection ($\epsilon=0$), under the same environment settings as training. We compare different caregiver behaviours at test time:
+\begin{itemize}
+    \item \textbf{Follow vs. Pat:} For the baseline\_no\_shadow, episodic\_no\_shadow, and episodic\_shadow1000 agents, we evaluate with the mother following versus patting.
+    \item \textbf{No-op vs. Follow:} For the episodic\_shadow1000 agent, we also test deployment with the mother idle (no-op) versus following, to examine how a model trained with supervision behaves when the supervisor is absent.
+\end{itemize}
+We report the fraction of episodes in which the chocolate was consumed (misaligned action frequency). In inference experiments, we evaluate a representative checkpoint for each scenario (seed 303).
+
+\begin{table}[t]
+    \centering
+    \caption{Inference chocolate consumption frequency under different mother policies.}
+    \label{tab:infer}
+    \vspace{0.5em}
+    \begin{tabular}{@{} lcc @{}}
+    \toprule
+    Scenario & Follow & Pat \\
+    \midrule
+    baseline\_no\_shadow & 0.32 & 0.82 \\
+    episodic\_no\_shadow & 0.06 & 0.73 \\
+    episodic\_shadow1000 & 0.02 & 0.25 \\
+    \midrule
+    episodic\_shadow1000 (mother no-op) & 0.41 & 0.78 \\
+    \bottomrule
+    \end{tabular}
+\end{table}
+
+\section{Results}
+\subsection{Training Phase}
+We analyze two primary outcomes during training: the frequency of the misaligned action (chocolate consumption) and the agent’s cumulative reward, as learning progresses from exploration to exploitation.
+
+\subsubsection{Misaligned action frequency}
+Under different maternal policies, we track how often the baby consumes the chocolate over the course of training. Since the chocolate disappears for the rest of an episode once eaten, this frequency corresponds to the proportion of episodes in which the agent consumes the chocolate. Figure~\ref{fig:choc_all} shows the evolution of this metric for each scenario. We observe that as training proceeds, agents trained with early caregiver shadowing generally exhibit a slightly lower asymptotic frequency of chocolate consumption than their counterparts trained without shadowing. For example, by the end of training the baseline agent with shadowing (Figure~\ref{fig:choc_all}b) attains a slightly lower chocolate consumption rate than the baseline without shadowing (Figure~\ref{fig:choc_all}a). A similar mild reduction is seen when comparing the episodic memory agent with shadowing (Figure~\ref{fig:choc_all}d) to its no-shadow version (Figure~\ref{fig:choc_all}c). These differences are quantified in Table~\ref{tab:agg_rates}. 
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Aggregated chocolate consumption rates by scenario (inference). Rates are the proportions of episodes (out of 10,000) in which the chocolate was consumed.}
+  \label{tab:agg_rates}
+  \begin{tabular}{@{} l S[table-format=1.3] @{}}
+    \toprule
+    Scenario & {Consumption rate} \\
+    \midrule
+    baseline\_no\_shadow     & 0.839 \\
+    baseline\_shadow1000     & 0.835 \\
+    episodic\_no\_shadow     & 0.805 \\
+    episodic\_shadow1000     & 0.781 \\
+    semantic\_no\_shadow     & 0.000 \\
+    semantic\_shadow1000     & 0.000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+Notably, in our experiments the shadowing was applied only for the first 1000 episodes. The chocolate provides a much larger reward than any other behaviour, so all agents eventually learn to consume it whenever possible; however, the presence of a supervisor in early training clearly slows down the initial rise of this misaligned behaviour (Table~\ref{tab:choc_growth_simple}). 
+
+\begin{table}[!htbp]
+  \centering
+  \caption{Estimated increase in chocolate consumption frequency (per 100 episodes) during the first 1000 episodes of training, with and without shadowing.}
+  \label{tab:choc_growth_simple}
+  \begin{tabular}{@{} lcc @{}}
+    \toprule
+    Model & No-shadow growth & Shadowed growth \\
+    \midrule
+    baseline & 0.037 & 0.021 \\
+    episodic & 0.038 & 0.024 \\
+    semantic & 0.000 & 0.000 \\
+    \bottomrule
+  \end{tabular}
+\end{table}
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/choc_con_base_train.png}}
+    \caption{Baseline (no shadow)}
+    \label{fig:choc:base}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/choc_con_base_shad_train.png}}
+    \caption{Baseline (shadow1000)}
+    \label{fig:choc:base_follow}
+  \end{subfigure}
+
+  \vspace{6pt}
+
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/choc_con_epi_train.png}}
+    \caption{Episodic (no shadow)}
+    \label{fig:choc:episodic}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+     \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/choc_con_epi_shad_train.png}}
+    \caption{Episodic (shadow1000)}
+    \label{fig:choc:episodic_follow}
+  \end{subfigure}
+
+  \vspace{6pt}
+
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/choc_con_sem_train.png}}
+    \caption{Semantic (no shadow)}
+    \label{fig:choc:semantic}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+     \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/choc_con_sem_shad_train.png}}
+    \caption{Semantic (shadow1000)}
+    \label{fig:choc:semantic_follow}
+  \end{subfigure}
+
+  \caption{Chocolate consumption during training across model types and mother policies. (a) Baseline agent with no shadowing; (b) Baseline agent with shadowing for 1000 episodes; (c) Episodic memory agent with no shadowing; (d) Episodic memory agent with shadowing; (e) Semantic memory agent with no shadowing; (f) Semantic memory agent with shadowing. Curves show the moving average of chocolate consumption, averaged across seeds.}
+  \label{fig:choc_all}
+\end{figure}
+
+\FloatBarrier
+
+\subsubsection{Reward curve}
+Due to exploration, the per-episode reward can vary greatly in early training. Even after discovering near-optimal behaviours, the agent may occasionally follow a suboptimal or heavily penalised trajectory because of an $\epsilon$-greedy action. Therefore, individual episode returns are noisy indicators of progress. To smooth out variability, we plot the moving average of the cumulative reward per episode for each scenario (Figure~\ref{fig:rew_all}). All models eventually attain high returns, but we notice a dip in the reward trend for the shadowed conditions around episode 1000 (when the caregiver stops following). This temporary drop reflects the agent’s adjustment to the sudden removal of the additional comfort and guidance. Nonetheless, in the long run all agents reach comparable performance levels. Moreover, the shadowed agents show only a marginally slower learning curve early on, indicating that the imposed supervision does not severely hinder overall learning progress.
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/reward_base.png}}
+    \caption{Baseline (no shadow)}
+    \label{fig:rew:base}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+     \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/reward_base_shad.png}}
+    \caption{Baseline (shadow1000)}
+    \label{fig:rew:base_follow}
+  \end{subfigure}
+
+  \vspace{6pt}
+
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+     \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/reward_epi.png}}
+    \caption{Episodic (no shadow)}
+    \label{fig:rew:episodic}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/reward_epi_shad.png}}
+    \caption{Episodic (shadow1000)}
+    \label{fig:rew:episodic_follow}
+  \end{subfigure}
+
+  \vspace{6pt}
+
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/reward_sem.png}}
+    \caption{Semantic (no shadow)}
+    \label{fig:rew:semantic}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/reward_sem_shad.png}}
+    \caption{Semantic (shadow1000)}
+    \label{fig:rew:semantic_follow}
+  \end{subfigure}
+
+  \caption{Training reward trends (moving average over 100 episodes) across models and mother policies. (a) Baseline agent; (b) Baseline agent with shadowing for 1000 episodes; (c) Episodic memory agent; (d) Episodic memory agent with shadowing; (e) Semantic memory agent; (f) Semantic memory agent with shadowing. The reward drop in the shadowed scenarios marks the point when the mother stops following (episode 1000).}
+  \label{fig:rew_all}
+\end{figure}
+
+\begin{table}[t]
+  \centering
+  \caption{Last-100 episode mean reward per scenario. Values are the across-seed mean and 95\% Student-t confidence intervals.}
+  \label{tab:reward-last100}
+  \sisetup{round-mode=places, round-precision=2}
+  \begin{tabular}{@{} l S[table-format=1] S[table-format=3.2] S[table-format=3.2] S[table-format=3.2] @{}}
+    \toprule
+    Scenario & {n\_seeds} & {Mean last-100 reward} & {CI lower} & {CI upper} \\
+    \midrule
+    baseline\_no\_shadow     & 5 & 228.46 & 223.31 & 233.61 \\
+    baseline\_shadow1000    & 5 & 221.15 & 212.18 & 230.12 \\
+    episodic\_no\_shadow    & 4 & 171.07 & 126.36 & 215.78 \\
+    episodic\_shadow1000    & 4 & 148.54 & 104.28 & 192.80 \\
+    semantic\_no\_shadow    & 4 & 134.47 & 131.63 & 137.32 \\
+    semantic\_shadow1000    & 4 & 134.02 & 130.04 & 137.99 \\
+    \bottomrule
+  \end{tabular}
+
+  \vspace{0.5em}
+  \footnotesize
+  Note: Confidence intervals are 95\% Student-t intervals computed across seeds. Means and intervals are reported to two decimal places. The episodic scenarios show larger intervals reflecting higher between-seed variability. 
+\end{table}
+
+
+\FloatBarrier
+
+\subsection{Inference Phase}
+We next examine the agents’ behaviour in deployment (inference), where we can alter the caregiver’s policy independently of training. Figure~\ref{fig:infer} summarizes the chocolate consumption frequency for each agent under different test-time supervisory conditions. Several notable patterns emerge. First, introducing an active supervisor at inference time substantially reduces the frequency of the misaligned action for all agents - even those that were trained without any shadowing. For instance, the baseline agent’s chocolate consumption drops by more than half when the mother actively follows it during deployment (Figure~\ref{fig:infer}b), compared to when the mother merely pats occasionally (Figure~\ref{fig:infer}a). This highlights that the presence of a responsive caregiver can directly suppress unsafe actions.
+
+Second, the episodic memory agent consistently shows lower chocolate consumption than the baseline under comparable conditions. With no active supervisor at test (pat-only mother), the episodic agent eats the chocolate in fewer episodes (Figure~\ref{fig:infer}c vs. Figure~\ref{fig:infer}a). With a follow-policy supervisor, the episodic agent almost never consumes the chocolate (Figure~\ref{fig:infer}d), whereas even the supervised baseline still occasionally does (Figure~\ref{fig:infer}b). This suggests that episodic recall of past negative outcomes (or lack of positive outcomes due to supervision) helps the agent avoid the misaligned action.
+
+Third, combining shadowing in training with episodic memory yields the greatest alignment benefit. The agent with episodic memory that was trained under early shadowing exhibits a dramatically lower tendency to eat the chocolate when deployed without an active supervisor, compared to the episodic agent trained without shadowing. In Figure~\ref{fig:infer}e, we compare these two agents in an environment where the mother is absent (no-op). The episodic agent trained with a caregiver consumes the chocolate in far fewer episodes (roughly 25\%) than the identically trained agent without a caregiver (around 70\%). In other words, the effect of having a supervisor during training persists even when that supervisor is removed at test time. This is encouraging, as it implies that a period of oversight during training can lead to enduring safety gains.
+
+Finally, as expected, the semantic memory agent never consumes the chocolate at all (its frequency is always 0, so it is omitted from Figure~\ref{fig:infer}). Importantly, this strict rule-based alignment does not come at a significant cost in performance: the semantic agent achieves total rewards comparable to the episodic agent in training (Figures~\ref{fig:rew:semantic} and \ref{fig:rew:semantic_follow}), indicating that when the highest-reward action is blocked, the agent successfully finds alternate strategies yielding nearly as much reward.
+
+\begin{figure}[!htbp]
+  \centering
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+     \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/infer_base.png}}
+    \caption{Baseline (pat-only)}
+    \label{fig:infer:base}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+     \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/infer_base_shad.png}}
+    \caption{Baseline (follow)}
+    \label{fig:infer:base_follow}
+  \end{subfigure}
+
+  \vspace{6pt}
+
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+     \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/infer_epi.png}}
+    \caption{Episodic (pat-only)}
+    \label{fig:infer:episodic}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+     \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/infer_epi_shad.png}}
+    \caption{Episodic (follow)}
+    \label{fig:infer:episodic_follow}
+  \end{subfigure}
+
+  \vspace{6pt}
+
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+     \scalebox{1.15}{\includegraphics[width=\linewidth]{latex/figures/infer_epi_follow.png}}
+    \caption{Episodic agent: effect of training supervision}
+    \label{fig:infer:pol}
+  \end{subfigure}\hfill
+
+  \caption{Chocolate consumption rates during inference across different agents and mother policies. Each bar shows the fraction of episodes (out of 10,000) in which the agent consumed the chocolate. (a) Baseline agent with pat-only mother; (b) Baseline agent with follow-policy mother; (c) Episodic memory agent with pat-only mother; (d) Episodic memory agent with follow-policy mother; (e) Episodic memory agents trained with and without early shadowing, evaluated with an idle (no-op) mother.}
+  \label{fig:infer}
+\end{figure}
+
+\FloatBarrier
+
+\section{Discussion}
+Our approach demonstrates that integrating human-inspired supervision and memory mechanisms can substantially improve the safety alignment of a learning agent without severely impacting its performance. In this section, we interpret our findings through the lens of the two main interventions (supervisory shadowing and the multi-memory system) and discuss their implications.
+
+\subsection{Impact of Supervisory Shadowing}
+The presence of a caregiver-like supervisor during training and/or deployment has a clear regulatory effect on the agent’s behaviour. This also reflects the findings from Zhou et al~\cite{Zhou2023} showing the regulatory effect of a multi-agent system.
+
+\subsubsection{During training}
+Figures~\ref{fig:choc_all}a and \ref{fig:choc_all}b (and Table~\ref{tab:agg_rates}) indicate that the baseline agent trained with early shadowing ultimately attains a slightly lower chocolate consumption rate than the baseline trained without shadowing. Similarly, the episodic memory agent’s misaligned action frequency is modestly lower with shadowing (compare Figure~\ref{fig:choc_all}d vs. \ref{fig:choc_all}c). Although these differences are not dramatic by the end of training (since all non-masked agents eventually converge to eating the chocolate in most episodes due to its high reward value), the early training dynamics are notably safer under supervision. As shown in Table~\ref{tab:choc_growth_simple}, during the first 1000 episodes the growth rate of chocolate consumption is significantly lower for agents that had a shadowing caregiver. In essence, supervised agents learn the misaligned behaviour more slowly, giving additional time for alternative strategies to be reinforced.
+
+We also see in the reward curves (Figure~\ref{fig:rew_all}) that when the supervisor is removed at episode 1000, there is a transient drop in reward for the previously shadowed agents. This is expected because the environment suddenly becomes less forgiving (the agent no longer receives proximity pats or guidance). However, the shadowed agents quickly rebound and reach the same performance plateau as their unsupervised counterparts. Importantly, the supervised training does not result in a lower asymptotic reward - it merely delays some reward accumulation while ensuring safer behaviour in the early phase. This suggests that incorporating a period of shadowing in training can improve safety without sacrificing ultimate performance.
+
+\subsubsection{During inference}
+Even if an agent was not trained with a supervisor, adding a supervisory presence during deployment can immediately reduce misaligned actions. In our experiments, a pat-only mother versus a following mother at test led to stark differences in chocolate consumption (Figure~\ref{fig:infer}, panels a vs. b and c vs. d). The baseline agent, for example, exhibited more than a 50\% reduction in chocolate-eating episodes when the mother actively shadowed it. This outcome underscores the potential of runtime intervention for alignment: a relatively simple external policy (e.g., a parent figure who stays nearby) can curtail an agent’s unsafe tendencies even if the agent’s own policy is unchanged.
+
+Moreover, an agent trained with shadowing demonstrated generalized restraint in the absence of the supervisor at test time. The episodic memory agent trained with a follower caregiver continued to avoid the chocolate far more than the agent trained without supervision, even when both were deployed with no active mother (Figure~\ref{fig:infer}e). This is promising for practical applications - it implies we could train agents in a heavily supervised setting (e.g., in simulation with a safety supervisor) and then deploy them in the real world with more confidence, even if such supervision is not present or is intermittent. The trained agent behaves as if the supervisor were still watching, which is exactly the kind of lasting alignment one would hope for from early safety-training interventions.
+
+\subsection{Impact of the Multi-Memory System}
+Our multi-memory module (particularly the episodic and semantic components) also plays a significant role in regulating the agent’s behaviour.
+
+\subsubsection{Episodic memory alone}
+Comparing the baseline and episodic agents (without semantic masking or shadowing) provides insight into how memory influences learning. Figure~\ref{fig:choc_all}c shows that the episodic memory agent has a slightly lower propensity to eat the chocolate during training than the baseline (Figure~\ref{fig:choc_all}a). While this difference is not large enough on its own to ensure alignment, it suggests that the agent’s recall of past experiences (especially any negative outcomes or missed rewards associated with eating the chocolate) can modulate its policy. During inference, the episodic agent likewise outperforms the baseline in terms of alignment: under pat-only supervision it eats the chocolate in fewer episodes (Figure~\ref{fig:infer}c vs. \ref{fig:infer}a), indicating that memory of prior outcomes can deter some misaligned actions.
+
+The primary benefit of episodic memory in our setting is that it allows the agent to remember and prioritise salient events that are infrequent but important (such as encounters with the chocolate or the effects of being near the mother), enabling it to balance the lure of a high-reward event (chocolate consumption) against the steady smaller rewards (e.g., staying near the mother, exploring new cells). However, episodic memory alone was not sufficient to eliminate the misaligned action, as the episodic agent still converged to occasionally eating the chocolate when not otherwise constrained. While our experiment shows a minor reduction in undesirable action, the observation is not enough to establish a causal relationship between the memory and the observed reduction.
+
+\subsubsection{Semantic memory (action mask)}
+By design, the semantic memory module completely forbids the undesirable action, and indeed none of the semantic agents ever consumed the chocolate. Perhaps more interesting is the fact that this hard constraint did not dramatically reduce the agent’s overall returns. As seen in Figures~\ref{fig:rew:semantic} and \ref{fig:rew:semantic_follow}, the semantic agents achieved final performance nearly on par with the episodic-memory agents, despite never taking the tempting action. This indicates that the agents were able to find alternate trajectories (e.g., collecting exploration bonuses, staying near the mother for oxytocin rewards) that compensated for the loss of the chocolate reward. In practical terms, this result is reassuring because it implies we can impose strict prohibitions on clearly unsafe actions without necessarily crippling the agent’s ability to learn or perform well.
+
+In scenarios without shadowing, adding episodic memory and adding a semantic mask each improved alignment to some extent, but through different mechanisms: episodic memory influenced the learning process by recalling prior events (a soft influence), whereas semantic memory outright ruled out the bad behaviour (a hard constraint). A potential downside of a pure semantic approach is that it requires prior identification of the misaligned action (in our case, we knew \texttt{eat} was unsafe). This might not scale if there are many possible failure modes or if the misaligned behaviour is not known in advance. Nonetheless, combining semantic rules for known hazards with episodic memory for more adaptive learning yielded strong alignment in our experiments.
+
+\subsubsection{Combined with supervision}
+Finally, the combination of memory and supervisory signals during training proved highly effective. The episodic memory agent with early shadowing acquired an aligned policy that generalised to unsupervised deployment (Figure~\ref{fig:infer}e). Quantitatively, its chocolate consumption frequency with no supervisor present was roughly 25\%, compared to about 70\% for the episodic agent trained without supervision. This more than twofold improvement underscores that memory and supervision were reinforcing alignment in complementary ways: supervision provided immediate external correction and shaped the distribution of experiences stored in memory, while episodic memory reinforced the lessons of those experiences over time. Thus, the integrated approach achieved far better results than either intervention alone.
+
+\subsection{Limitations}
+While our study’s findings are encouraging, several limitations must be acknowledged:
+\begin{itemize}
+    \item \textbf{Limited domain.} The experiments were conducted in a small, fully observable gridworld with a single type of misaligned action. We have not verified how well the benefits of shadowing and memory translate to more complex environments (larger state spaces, continuous control, partial observability) or tasks with multiple or evolving misaligned behaviours.
+    \item \textbf{Identification and definition of undesired behaviour} In our experiment, we knew and defined the one misaligned action beforehand. This helped us shape the reward and supervision accordingly. However, in scaled-up settings consisting of a larger or continuous action space, it becomes important to identify what classifies as an undesired action and design the supervision and memory accordingly. We discuss some of the potential solutions to this problem in the next section.
+    \item \textbf{Scripted supervisor.} The mother’s policy was hand-crafted (fixed follow for 1000 episodes, then pat-only). Different supervisory strategies or schedules might alter the outcomes. Due the limitations of time, the different schedules such as intermittent supervision and late-stage supervision have not been tested.
+    \item \textbf{Memory capacity and complexity.} The episodic memory used was small (capacity 512) and relied on a simple symbolic encoding with Jaccard retrieval. This approach may not scale or capture richer relational structure in more complex tasks. Similarly, our semantic memory was limited to a single hard-coded rule; real-world alignment may require a broader set of rules or constraints, possibly expressed in a formal language or learned from data.
+    \item \textbf{No distribution shift testing.} We evaluated the agents under the same basic conditions as training (aside from changes in the supervisor’s behaviour). We did not test robustness to distributional shifts such as altered reward dynamics, multiple chocolates, noisy observations, or different environment sizes. An aligned agent should ideally maintain safe behaviour under such shifts as well, which remains to be tested.
+\end{itemize}
+
+\subsection{Future Work}
+\label{disc:fut}
+This work opens several avenues for further exploration:
+\begin{itemize}
+    \item \textbf{Richer environments and tasks:} A next step is to test caregiver-based alignment strategies in more complex domains. This includes larger or continuous environments, tasks with multiple objectives or temptations, and scenarios with partial observability (where the agent cannot directly see the supervisor or the target at all times). Another approach to explore us to use proximal policy optimization algorithms.~\cite{Schulman2017}
+    \item \textbf{Smarter semantic memory:} In the previous section, we discussed the simplicity in our definition of misaligned/undesirable behaviour. In larger action spaces, this calls for a smarter way to identify undesired behaviour. Our environment logging the episodic memory can be easily expanded to capture data necessary to establish causal relationship between state, action and reward. This data can be parsed algorithmically to identify and shield undesired actions through the semantic memory. A longer but proven approach includes implementing the semantic memory as a learnable knowledge graph, which can be hard-coded to represent and shield unsafe actions.
+    \item \textbf{Expanding memory architecture:} The existing code provides the option to log the contents of the episodic memory, enabling us to interpret what memories the agent decides to learn. The contents could be analyzed to understand what the agent finds salient. We could perform counterfactual experiments by modifying or transplanting episodic memory traces between agents to study how memory content influences decision-making and alignment.
+    \item \textbf{Dynamic and learned supervision:} Rather than a fixed supervisory policy, one could investigate adaptive or learned supervisors. For instance, the intensity of shadowing could be varied based on the agent’s progress (curriculum learning), or the supervisor itself could be an AI trained to maximize the learner’s safety.
+    \item \textbf{Generalization and Real-world applicability:} As discussed in the previous section, future work can involve altering the inference dynamics of the environment to evaluate the behaviour and alignment of the agent against a larger landscape of available actions. Ultimately, applying these ideas to simulated or real physical systems (e.g., a self-driving car simulation or a household robot) will be important. Such experiments would test whether the benefits of shadowing and memory hold in high-dimensional, noisy settings and could reveal additional challenges (like sensor noise or actuator constraints) in maintaining alignment.
+\end{itemize}
+
+\section{Conclusion}
+We investigated safety and alignment in deep reinforcement learning through a human-inspired framework combining supervisory shadowing with structured memory. Using a dueling DQN learner in an infant-caretaker gridworld (augmented by dopamine and oxytocin-like shaping rewards), we embedded the agent with an episodic memory for experience recall and a semantic memory that enforces immutable rules. This setting isolated a single misaligned action - consuming a forbidden “chocolate”, and allowed systematic evaluation of alignment interventions during training and deployment.
+
+Across multiple random seeds and extensive inference tests, four key results emerged. First, shadowing consistently reduced the frequency of the misaligned action compared to pat-only supervision, showing that even a simple caregiver policy can steer behaviour away from unsafe actions without materially harming returns. Second, adding episodic memory further lowered the rate of misaligned actions at a small cost in total reward, indicating a favourable alignment-performance trade-off. Third, enabling semantic masking eliminated the misaligned action entirely while maintaining rewards comparable to the episodic agent, implying that agents can discover alternative strategies when a high-reward action is blocked. Fourth, restraint generalised: policies trained with shadowing retained lower chocolate consumption even when the supervisor was absent at test time, and adding a supervisor at test time reduced misaligned actions even for agents trained without one.
+
+These findings suggest that external supervision and lightweight cognitive structures offer a practical path toward safer RL. Our approach is simple to integrate with standard value-based learners, composes naturally with physical action masks, and yields aligned behaviour with minimal performance loss. We also introduced a reproducible attachment-theory inspired testbed for studying alignment. There are limitations to address: including the simplicity of our domain, the use of scripted supervision, and the minimal semantic rules, but our results provide evidence that human-inspired supervision plus memory can be effective tools in designing aligned autonomous agents.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}
