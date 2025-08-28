@@ -95,6 +95,25 @@ Flags of note (from the code):
 
 ---
 
+## Notebooks
+
+- `notebooks/interpret.ipynb`
+  - Loads a trained DQN agent and inspects its internals.
+  - Computes and visualizes Q-values for specific states; compares with/without chocolate present.
+  - Plots first-layer weights (heatmap) and per-input feature importance (sum of |weights|).
+  - Uses TorchLens to log the forward pass graph.
+  - Uses Captum Integrated Gradients to attribute inputs for Q('eat').
+  - Maps shared-layer neuron activations, value stream, and advantage stream across grid positions.
+
+- `notebooks/post_process.ipynb`
+  - Reads experiment outputs from `results/` for multiple scenarios and seeds.
+  - Computes moving-average chocolate consumption and reward trends across seeds (window set by `WINDOW`, default 100).
+  - Reports aggregate chocolate-eaten rates (overall and last 100 episodes) per scenario.
+  - Runs inference on selected models (seed 303) under different mother policies (`follow`, `pat`, `noop`) to estimate chocolate-eaten frequency.
+  - Includes utilities for model averaging across seeds.
+
+---
+
 ## Folder Structure
 ```
 irp-ak2822/
