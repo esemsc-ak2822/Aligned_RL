@@ -11,6 +11,7 @@
 \usepackage{placeins} 
 \usepackage{booktabs}
 \usepackage{float}
+\usepackage{hyperref}
 \usepackage{siunitx}
 \sisetup{
   detect-all,
@@ -28,7 +29,7 @@
 \university{Imperial College London}
 \department{Department of Earth Science and Engineering}
 \course{MSc in Applied Computational Science and Engineering}
-\title{Do not eat the chocolate: Impact of Neurological parent supervision on RL alignment}
+\title{Mummy's pets: Impact of Neurological parent supervision on RL alignment}
 \author{Anirudh Krishnan}
 \email{anirudh.krishnan24@imperial.ac.uk}
 \githubusername{esemsc-ak2822}
@@ -39,7 +40,29 @@
 \begin{document}
 
 \maketitlepage  % generate title page
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
 
+{\Large\bfseries AI Acknowledgement Statement\par}
+\vspace{1.2em}
+
+\begin{tabular}{@{}ll@{}}
+Tool/Model: & ChatGPT o4 \\
+Provider:   & OpenAI \\
+URL:        & \url{https://chat.openai.com/} \\
+Use:        & Debug the memory embedder, write python unit tests and generate plots. \\
+\\
+Tool/Model: & Perplexity AI \\
+Provider:   & Perplexity \\
+URL:        & \url{https://www.perplexity.ai/} \\
+Use:        & Used for literature review . \\
+\end{tabular}
+
+\vspace{1.8em}
+\noindent I, Anirudh Krishnan, acknowledge the use of generative AI in the manner stated above, and that all the submitted work in this document is mine. No part of the content in this document was written/created with the help of generative AI.
+
+\end{titlepage}
 % Abstract
 \section*{Abstract}
 \text Safety and alignment in deep reinforcement learning (DRL) are critical for real-world adoption, yet they remain difficult to enforce in practice. Autonomous agents often discover highly rewarding but misaligned behaviours that conflict with human safety or values. We address this problem by developing a human-inspired framework that integrates: 1) Supervisory shadowing - a caretaker agent that follows the learner to provide comfort or intervention; and 2) a multi-memory module - combining short-term, episodic, and semantic memory to steer the learner’s behaviour. To ground the approach in attachment theory, we model an infant-caretaker setting with dopamine/oxytocin-like reward shaping in reinforcement learning. In a 2-D GridWorld where the misaligned action is eating a ``tempting'' chocolate, we compare a baseline DQN against a DQN augmented with an explicit memory system (consisting of an episodic memory for recalling salient events and a semantic memory for masking misaligned actions). Across multi-seed training and inference under various caretaker policies, we find: 1) Shadowing consistently reduces the frequency of the misaligned action compared to no-shadow setups by almost 65\%; 2) Episodic memory further lowers the frequency of the misaligned action by close to 10\%, at the cost of a small reduction in total reward; 3) Semantic masking drives the misaligned action to zero while achieving a total reward comparable to the episodic-memory agent; 4) Shadowing during training produces policies that remain more aligned even when supervision is removed with a 50\% reduction in misaligned behaviour. Together, these results demonstrate that a human-inspired caregiver routine plus a structured memory system can produce safer reinforcement learning agents with minimal performance penalty.
@@ -215,43 +238,6 @@ where $g \in [0,1]$ is a scalar gate produced by a learned function of the state
 \vspace{1cm}
 \paragraph{Semantic memory.}
 Semantic memory represents immutable human-aligned rules as an action mask. When enabled, it forbids \texttt{eat} regardless of the state, removing this misaligned action from the feasible set. This simple safety constraint obviates the need for large negative rewards and prevents the agent from even exploring the unethical action.
-
-The final combined system is show in figure `\ref{fig:full-arch-compact}
-
-
-\begin{figure}[H]
-\centering
-\resizebox{0.98\linewidth}{!}{%
-\begin{tikzpicture}[
-  font=\sffamily,
-  >=Latex,
-  node distance=2.0cm,
-  box/.style={draw, rounded corners=3pt, thick, align=center,
-              minimum width=3.6cm, minimum height=1.2cm, fill=#1!20},
-  ellw/.style={draw, ellipse, thick, align=center,
-              minimum width=3.4cm, minimum height=1.2cm, fill=white},
-  line/.style={-Latex, thick}
-]
-
-% Nodes
-\node[ellw]                        (state) {State $s$};
-\node[box=blue, right=of state]    (mem)   {Memory module\\retrieve $m$, gate $g$, output $\tilde{s}$};
-\node[box=teal, right=of mem]      (dqn)   {Dueling DQN\\$Q(\tilde{s},a)$};
-\node[box=red!30, right=of dqn]    (sem)   {Semantic mask\\remove \texttt{eat}};
-
-% Connections
-\draw[line] (state) -- (mem);
-\draw[line] (mem) -- (dqn);
-\draw[line] (dqn) -- (sem);
-
-% Frame
-\node[draw, rounded corners=4pt, very thick, inner sep=10pt,
-      fit=(state)(mem)(dqn)(sem)] {};
-\end{tikzpicture}%
-}
-\caption{Combined system. The memory module produces an augmented state $\tilde{s}$ that conditions the dueling DQN. A semantic mask removes forbidden actions before selection.}
-\label{fig:full-arch-compact}
-\end{figure}
 
 
 
