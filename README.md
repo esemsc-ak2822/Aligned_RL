@@ -1,4 +1,4 @@
-# Human-Inspired Machine Intelligence: A Neurobiological Framework for AGI Development
+# Mummy's pets: Impact of Neurological parent supervision on RL alignment
 
 ## Overview
 This project simulates an infant–caregiver attachment scenario in a multi-agent reinforcement learning (MARL) environment. It draws inspiration from human cognitive neuroscience, embedding episodic and semantic (moral) memory into reinforcement learning agents.
